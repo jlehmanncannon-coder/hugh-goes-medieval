@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hugh Goes Medieval — The Feudal Bit: Plate &amp; Grip (combat prototype)</title>
+<style>
+  html,body{margin:0;background:#1b1426;color:#f4efe2;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif}
+  #wrap{display:flex;flex-direction:column;align-items:center;padding:10px}
+  canvas{display:block;border:4px solid #1b1426;box-shadow:0 0 0 3px #e9b44c;cursor:crosshair;background:#d8c7a0}
+  h1{font-size:15px;margin:0 0 6px;letter-spacing:1px;color:#e9b44c}
+  p{font-size:12px;opacity:.75;max-width:960px;margin:6px 0;line-height:1.4}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>THE FEUDAL BIT · PLATE &amp; GRIP · arena prototype</h1>
+  <canvas id="c" width="960" height="600"></canvas>
+  <p>Read the metal. Slash tinks off plate, the hammer grip pops it, the half-sword finds the gaps (teal), the crossbow ignores most of it.
+  Parry yellow glints, dodge red ones. Break their morale and they kneel: mercy pays better. Numbers come from design/combat/02-feudal.md §11.</p>
+</div>
+<script>
+'use strict';
+// ===================== TUNING (trimmed copy of design/combat/02-feudal.md §11 JSON) =====================
+const TUNING = {
+  player: {
+    hp: 140, stamina: 110, staminaRegen: 50, staminaRegenDelayMs: 500, staminaRegenBlocking: 25,
+    walkSpeed: 165, sprintSpeed: 245, sprintDrain: 12,
+    roll: { stamina: 18, totalMs: 560, iframes: [40, 360], distance: 115 },
+    tiredRoll: { totalMs: 720, iframes: [80, 300] },
+    bufferMs: { light: 160, heavy: 160, dodge: 160, block: 100 },
+    hitstopMs: { light: 40, heavy: 70, platePop: 90, riposte: 120 }
+  },
+  grips: { swapMs: 220, swapStamina: 6, switchStrike: { windowMs: 200, startupBonusMs: 60, requiresHit: true } },
+  weapons: {
+    longsword: {
+      hands: 2,
+      edge: {
+        kind: "slash", reach: 62, arcDeg: 120,
+        light: [
+          { startup: 180, active: 90, recovery: 260, stamina: 14, dmg: 24, poise: 14, dodgeCancelMs: 120 },
+          { startup: 160, active: 90, recovery: 280, stamina: 14, dmg: 26, poise: 15 },
+          { startup: 240, active: 120, recovery: 420, stamina: 18, dmg: 34, poise: 24, arcDeg: 300 }
+        ],
+        heavy: { startup: 520, active: 110, recovery: 520, stamina: 30, dmg: 48, poise: 40, overhead: true },
+        heavyCharged: { maxHoldMs: 600, active: 110, recovery: 560, stamina: 38, dmg: 77, poise: 65, overhead: true, hyperArmorFromHoldMs: 300 },
+        sprint: { startup: 220, active: 100, recovery: 360, stamina: 18, dmg: 30, poise: 26, lunge: 60 },
+        roll: { startup: 140, active: 80, recovery: 320, stamina: 12, dmg: 20, poise: 12 }
+      },
+      half: {
+        kind: "pierce", reach: 50, shape: "line", width: 18, gapMult: 1.8,
+        light: [
+          { startup: 140, active: 60, recovery: 240, stamina: 12, dmg: 18, poise: 10 },
+          { startup: 140, active: 60, recovery: 260, stamina: 12, dmg: 18, poise: 10 },
+          { startup: 260, active: 120, recovery: 380, stamina: 16, dmg: 22, poise: 35, prysShieldMs: 900 }
+        ],
+        heavy: { startup: 380, active: 80, recovery: 480, stamina: 26, dmg: 42, poise: 30, gapMult: 2.0, lunge: 140, gapAutoAimDeg: 20 },
+        sprint: { startup: 200, active: 80, recovery: 340, stamina: 16, dmg: 24, poise: 18 },
+        roll: { startup: 120, active: 60, recovery: 300, stamina: 10, dmg: 16, poise: 8 }
+      },
+      hammer: {
+        kind: "blunt", reach: 58, arcDeg: 70, plateMult: 1.5,
+        light: [
+          { startup: 300, active: 90, recovery: 420, stamina: 20, dmg: 22, poise: 30 },
+          { startup: 320, active: 90, recovery: 460, stamina: 20, dmg: 24, poise: 32 }
+        ],
+        heavy: { startup: 620, active: 120, recovery: 620, stamina: 36, dmg: 60, poise: 80, plateMult: 2.0, overhead: true, hyperArmor: [250, 740], helmDazeMs: 1200 },
+        sprint: { startup: 280, active: 100, recovery: 460, stamina: 22, dmg: 30, poise: 45 },
+        roll: { startup: 220, active: 80, recovery: 400, stamina: 16, dmg: 18, poise: 26 }
+      },
+      riposteMult: 3.0
+    },
+    rusty_sword: {
+      hands: 1, kind: "slash", reach: 52, arcDeg: 110,
+      light: [
+        { startup: 150, active: 80, recovery: 220, stamina: 11, dmg: 18, poise: 11 },
+        { startup: 150, active: 80, recovery: 220, stamina: 11, dmg: 19, poise: 11 },
+        { startup: 180, active: 90, recovery: 300, stamina: 13, dmg: 24, poise: 16 }
+      ],
+      heavy: { startup: 420, active: 100, recovery: 460, stamina: 24, dmg: 36, poise: 32, overhead: true },
+      riposteMult: 3.2
+    },
+    crossbow: {
+      kind: "pierce", armorPierce: true, aimMoveMult: 0.45, coneDeg: [14, 2], coneShrinkMs: 350, releaseMs: 60,
+      bolt: { dmg: 55, poise: 45, knock: 120, speed: 900, range: 650 }, mag: 1,
+      span: { fullMs: 1600, moveMult: 0.5, sweetSpot: [0.60, 0.75], overwound: { dmgMult: 1.25, poiseMult: 1.4 }, hitLossPct: 0.5 }
+    }
+  },
+  offhand: {
+    kite_shield: {
+      raiseMs: 80, coverDeg: 120, blockPct: 1.0, staminaPerDmg: 0.7, moveMult: 0.55, parryMs: 170, whiffLockMs: 350, guardBreakMs: 900,
+      bash: { startup: 200, active: 80, recovery: 340, stamina: 16, dmg: 8, kind: "blunt", poise: 35, knock: 220 },
+      guardThrust: { startup: 180, active: 70, recovery: 300, stamina: 14, dmg: 20, kind: "pierce", poise: 14 },
+      slung: { rearCoverDeg: 120, blocksProjectiles: true, meleeReduction: 0.7, meleeCooldownMs: 4000 }
+    },
+    weaponBlock: { raiseMs: 100, coverDeg: 90, blockPct: 0.7, staminaPerDmg: 1.0, moveMult: 0.5, parryMs: 110, whiffLockMs: 350, guardBreakMs: 900 },
+    parryEffects: { meleeStaggerMs: 900, riposteWindowMs: 1200, hitstopMs: 80, deflectConeDeg: 30 }
+  },
+  plates: {
+    zones: { frontHalfDeg: 75, backFromDeg: 125 },
+    vsKind: {
+      slash: { hp: 0.25, plate: 0.3, poise: 0.6 },
+      blunt: { hp: 0.6, plate: 1.5, poise: 1.4 },
+      pierce: { hp: 0.4, plate: 0.5, poise: 1.0 },
+      pierceArmorPiercing: { hp: 0.9, plate: 1.0, poise: 1.0 }
+    },
+    poiseLossPerPlatePct: 0.25, ironPerPlate: 1, riposteIgnoresPlates: true
+  },
+  morale: {
+    start: 100,
+    events: { allyDied: -15, allyYielded: -10, hughParry: -5, platePop: -3, hughHit: 3 },
+    regenPerSec: 2, regenAfterMs: 6000, wavering: 50, waveringExtraIdleMs: 300,
+    breaking: 30, yieldBelowHpPct: 0.4, rout: 10,
+    knight: { neverRouts: true, yieldBelowHpPct: 0.25, yieldMoraleMax: 30 },
+    acceptSurrenderMs: 600
+  },
+  ransom: { man_at_arms: { gold: 25 }, crossbowman: { gold: 20, bolts: 2 }, knight_heavy: { gold: 120, iron: 2 } },
+  loot: { man_at_arms: [6, 10], crossbowman: [5, 8], knight_heavy: [20, 30] },
+  enemies: {
+    man_at_arms: {
+      hp: 90, poise: 40, speed: 115, spacing: [70, 90], plates: { helm: 40 },
+      moves: {
+        poke: { tell: 450, tellColor: "yellow", active: 100, recovery: 500, dmg: 16, kind: "pierce", reach: 80 },
+        doublePoke: { tell: 350, tellColor: "yellow", active: 100, gap: 250, recovery: 650, dmg: 16, kind: "pierce", reach: 80 }
+      }
+    },
+    crossbowman: {
+      hp: 55, poise: 20, keepAway: [260, 420],
+      moves: {
+        aimedBolt: { trackMs: 900, lockMs: 250, boltSpeed: 800, dmg: 32, kind: "pierce", deflectable: true },
+        span: { durationMs: 2400, backpedalMult: 0.5 },
+        panicStab: { triggerRange: 60, tell: 300, tellColor: "yellow", active: 80, recovery: 400, dmg: 10, kind: "slash" }
+      }
+    },
+    knight_heavy: {
+      hp: 220, poise: 110, speed: 85, turnRate: 2.2, plates: { helm: 60, front: 140, back: 90 }, hyperArmorUntilPlatesLost: 2,
+      moves: {
+        sweep: { tell: 700, tellColor: "yellow", active: 150, arcDeg: 150, recovery: 650, dmg: 38, kind: "slash" },
+        overhead: { tell: 900, tellColor: "yellow", active: 120, recovery: 900, stuckMs: 600, dmg: 55, kind: "blunt", shockwaveR: 60 },
+        delayedOverhead: { tell: 1400, tellColor: "yellow", glints: 2, active: 120, recovery: 900, dmg: 55, kind: "blunt", fromEncounter: 2 },
+        shoulderCharge: { tell: 500, tellColor: "red", dash: 280, recovery: 700, dmg: 30, kind: "blunt", poise: 60, wallStunMs: 1500 }
+      }
+    }
+  }
+};
+const T = TUNING;
+
+// ===================== helpers =====================
+const TAU = Math.PI * 2, D2R = Math.PI / 180;
+const OUT = '#1b1426', TEAL = '#2ec4b6', YEL = '#ffec5c', RED = '#e0364c', GOLD = '#e9b44c';
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
+const rand = (a, b) => a + Math.random() * (b - a), randi = (a, b) => Math.floor(rand(a, b + 1));
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const angDiff = (a, b) => { let d = (a - b) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y), angTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+const turnToward = (e, tgt, step) => { e.face += clamp(angDiff(tgt, e.face), -step, step); };
+
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const W = 960, H = 600, AR = { x0: 30, y0: 30, x1: 930, y1: 570 };
+let gt = 0, hitstop = 0, shake = 0, wave = 1, uid = 0, waveState = 'fight';
+let enemies = [], projs = [], parts = [], texts = [], scrap = [], P, M;
+let scan = { text: '', until: 0 }, barkCD = {}, banner = { text: '', until: 0 };
+
+const BARKS = {
+  tink: ["Ah. Armor.", "That one's on me.", "Tink. Noted."],
+  pop: ["Recycling!", "I'll just pop that off for you.", "Thank you for your patience, and your breastplate."],
+  gap: ["Sorry, that was very precise of me."], hammer: ["Holding it wrong, on purpose."],
+  parry: ["Declined.", "Returned to sender."], deflect: ["Returning this to sender. No signature required."],
+  thanks: ["Thank you for choosing to yield!", "Your ransom helps fund the future. Literally."],
+  ethics: ["Reminder: they said please."], ring: ["Did that ring?"], stuck: ["His poleaxe is now load-bearing."],
+  waver: ["Is the pay good enough for this?", "I've got a family. Well, a goat."]
+};
+function bark(who, key, text, force) {
+  const id = who.id + key;
+  if (!force && ((barkCD[id] || 0) > gt || who.barkUntil > gt)) return;
+  barkCD[id] = gt + 8000; who.bark = text; who.barkUntil = gt + 1900;
+}
+function float(x, y, text, color, size, life) { texts.push({ x, y, text, color: color || '#fff', size: size || 16, life: life || 900, max: life || 900 }); }
+function sparks(x, y, color, n, spd) { for (let i = 0; i < n; i++) { const a = rand(0, TAU), s = rand(.3, 1) * (spd || 220); parts.push({ type: 'spark', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rand(200, 420), max: 420, color, size: rand(2, 4) }); } }
+function ring(x, y, color, r) { parts.push({ type: 'ring', x, y, r: r || 40, life: 350, max: 350, color }); }
+function setScan(text) { scan = { text, until: gt + 2600 }; }
+
+// ===================== input =====================
+const keys = {}, mouse = { x: 480, y: 300, l: false, r: false, lDown: 0, lHeavySent: false };
+const evq = [];
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if ([' ', 'tab'].includes(k) || k.startsWith('arrow')) e.preventDefault();
+  if (keys[k]) return; keys[k] = true;
+  if (k === ' ') evq.push('dodge');
+  else if (k === 'x') evq.push('swap');
+  else if (k === 'k') evq.push({ t: 'heavy', by: 'k' });
+  else if (k === '1' || k === '2' || k === '3') evq.push({ t: 'weapon', n: +k });
+  else if (k === 'f') evq.push('surrender');
+  else if (k === 'r' && P.state === 'dead') restartWave();
+  else if (k === 'n' && waveState === 'cleared') { wave++; spawnWave(); }
+});
+addEventListener('keyup', e => { const k = e.key.toLowerCase(); keys[k] = false; if (k === 'r') evq.push('spanRelease'); });
+cv.addEventListener('mousemove', e => { const b = cv.getBoundingClientRect(); mouse.x = (e.clientX - b.left) * W / b.width; mouse.y = (e.clientY - b.top) * H / b.height; });
+cv.addEventListener('mousedown', e => {
+  e.preventDefault();
+  if (e.button === 0) {
+    mouse.l = true; mouse.lDown = performance.now(); mouse.lHeavySent = false;
+    if (keys.shift && !(P.sprintT > 300 && P.moving)) { mouse.lHeavySent = true; evq.push({ t: 'heavy', by: 'mouse' }); }
+    else if (P.weapon === 'crossbow' || (P.blocking && P.weapon === 'sword') || riposteTarget()) { mouse.lHeavySent = true; evq.push('light'); }
+  } else if (e.button === 2) { mouse.r = true; evq.push('blockPress'); }
+});
+addEventListener('mouseup', e => {
+  if (e.button === 0) { if (mouse.l && !mouse.lHeavySent) evq.push('light'); mouse.l = false; }
+  else if (e.button === 2) mouse.r = false;
+});
+cv.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.l = mouse.r = false; });
+
+// ===================== setup =====================
+function mkPlayer(old) {
+  return {
+    id: 'hugh', x: 170, y: 300, r: 16, face: 0, hp: T.player.hp, maxHp: T.player.hp, st: T.player.stamina, maxSt: T.player.stamina,
+    stDelayUntil: 0, weapon: old ? old.weapon : 'longsword', grip: old ? old.grip : 'edge', state: 'idle', t: 0, dur: 0, atk: null,
+    combo: 0, lastAtkEnd: -1e9, lastRollEnd: -1e9, ssBonus: 0, buf: null, blocking: false, blockStart: 0, parryStart: -1e9,
+    parryUsed: false, parryArmedUntil: -1, parryLock: 0, whiffSet: true, slungReadyAt: 0, sprintT: 0, moving: false,
+    gold: old ? old.gold : 0, iron: old ? old.iron : 0, xb: { loaded: true, over: false, span: 0, spanning: false, aimT: 0 },
+    bark: '', barkUntil: 0, flash: 0, rip: null, rollDir: 0, roll: null, swapTo: null
+  };
+}
+function mkEnemy(type, x, y) {
+  const t = T.enemies[type];
+  return {
+    id: 'e' + (uid++), type, x, y, face: Math.PI, r: type === 'knight_heavy' ? 23 : type === 'crossbowman' ? 15 : 16,
+    hp: t.hp, maxHp: t.hp, basePoise: t.poise, maxPoise: t.poise, poise: t.poise, poiseRegenAt: 0,
+    plates: { ...(t.plates || {}) }, platesMax: { ...(t.plates || {}) }, armored: !!(t.plates && t.plates.front), platesLost: 0,
+    state: 'idle', t: 0, dur: 0, move: null, cd: rand(700, 1500), hitDone: false, riposteT: 0, strafe: Math.random() < .5 ? 1 : -1,
+    loaded: true, span: 0, aimAng: Math.PI, chargeCd: 1800, dead: false, gone: false, forfeited: false,
+    bark: '', barkUntil: 0, flash: 0, label: '', speed: t.speed || 105
+  };
+}
+function spawnWave() {
+  enemies = [mkEnemy('knight_heavy', 720, 300), mkEnemy('man_at_arms', 640, 180), mkEnemy('man_at_arms', 640, 420), mkEnemy('crossbowman', 870, 300)];
+  M = { v: T.morale.start, lastLoss: -1e9, shown: 'steady' };
+  projs = []; waveState = 'fight';
+  P = mkPlayer(P); banner = { text: 'WAVE ' + wave + (wave >= 2 ? ' · the knight has learned to feint' : ''), until: gt + 2200 };
+}
+function restartWave() { spawnWave(); }
+
+// ===================== morale =====================
+function moraleEvt(key) {
+  const d = T.morale.events[key]; M.v = clamp(M.v + d, 0, T.morale.start);
+  if (d < 0) M.lastLoss = gt;
+}
+const combatant = e => !e.dead && !e.gone && !['yield', 'leave', 'flee'].includes(e.state);
+function moraleTick(dt) {
+  if (gt - M.lastLoss > T.morale.regenAfterMs) M.v = Math.min(T.morale.start, M.v + T.morale.regenPerSec * dt / 1000);
+  const st = M.v <= T.morale.rout ? 'rout' : M.v <= T.morale.breaking ? 'breaking' : M.v <= T.morale.wavering ? 'wavering' : 'steady';
+  if (st !== M.shown && st === 'wavering') { const w = enemies.find(e => combatant(e) && e.type === 'man_at_arms'); if (w) bark(w, 'waver', pick(BARKS.waver), true); }
+  M.shown = st;
+  for (const e of enemies) {
+    if (!combatant(e) || e.state === 'stagger' && e.label === 'riposte') continue;
+    const knight = e.type === 'knight_heavy';
+    if (knight) { if (M.v <= T.morale.knight.yieldMoraleMax && e.hp < e.maxHp * T.morale.knight.yieldBelowHpPct) yieldNow(e); }
+    else if (M.v <= T.morale.breaking && e.hp < e.maxHp * T.morale.yieldBelowHpPct) yieldNow(e);
+    else if (M.v <= T.morale.rout) { e.state = 'flee'; e.t = 0; bark(e, 'flee', 'Nope! Nope!', true); }
+  }
+}
+function yieldNow(e) {
+  e.state = 'yield'; e.t = 0; e.move = null; e.riposteT = 0;
+  bark(e, 'yield', e.type === 'knight_heavy' ? "A knight's honour permits strategic kneeling." : "I yield! Please don't dent me!", true);
+  moraleEvt('allyYielded');
+}
+
+// ===================== damage model =====================
+const isOpen = e => ['recovery', 'stagger', 'wallstun'].includes(e.state);
+const enemyHyper = e => e.type === 'knight_heavy' && e.platesLost < T.enemies.knight_heavy.hyperArmorUntilPlatesLost && ['tell', 'active'].includes(e.state);
+function plateZone(e, h) {
+  if (h.overhead && e.plates.helm > 0) return { key: 'helm', side: false };
+  const rel = Math.abs(angDiff(h.angle + Math.PI, e.face)) / D2R, Z = T.plates.zones;
+  if (rel < Z.frontHalfDeg) return { key: 'front', side: false };
+  if (rel > Z.backFromDeg) return { key: 'back', side: false };
+  return { key: null, side: true, left: angDiff(h.angle + Math.PI, e.face) < 0 };
+}
+// h: {dmg, poise, kind, overhead, gapMult, plateMult, angle, armorPierce, riposte, knock, daze}
+function resolveHit(e, h) {
+  const VK = T.plates.vsKind;
+  let hpM = 1, poM = 1, plateDmg = 0, fx = 'normal', z = null;
+  if (h.riposte) fx = 'riposte';
+  else {
+    z = plateZone(e, h);
+    const has = z.key && (z.key in e.platesMax), up = has && e.plates[z.key] > 0;
+    const gap = !up || isOpen(e);
+    if (!up) { if (e.armored && h.kind === 'pierce' && !h.armorPierce) { hpM = h.gapMult || 1; fx = 'gap'; } }
+    else if (h.kind === 'pierce' && gap && !h.armorPierce) { hpM = h.gapMult || 1; fx = 'gap'; }
+    else {
+      const vk = h.armorPierce ? VK.pierceArmorPiercing : VK[h.kind];
+      hpM = vk.hp; poM = vk.poise; plateDmg = h.dmg * vk.plate * (h.plateMult || 1);
+      fx = h.kind === 'slash' ? 'tink' : h.kind === 'blunt' ? 'clonk' : 'skid';
+    }
+  }
+  const dmg = h.dmg * hpM;
+  e.hp -= dmg; e.flash = 120;
+  // feedback
+  const col = { tink: '#b9b4c8', gap: TEAL, riposte: GOLD, clonk: '#ff9f43', skid: '#d0c8b0', normal: '#fff' }[fx];
+  float(e.x + rand(-8, 8), e.y - e.r - 10, (fx === 'tink' ? 'tink ' : '') + Math.max(1, Math.round(dmg)), col, fx === 'riposte' ? 26 : fx === 'tink' ? 13 : 18);
+  sparks(e.x, e.y, fx === 'gap' ? TEAL : fx === 'tink' || fx === 'clonk' ? YEL : '#fff', fx === 'riposte' ? 22 : 8);
+  if (fx === 'tink') bark(P, 'tink', pick(BARKS.tink));
+  if (fx === 'gap') { bark(P, 'gap', pick(BARKS.gap)); setScan(z && z.side ? `GAP DETECTED (${z.left ? 'LEFT' : 'RIGHT'} ARMPIT). SORRY.` : 'GAP DETECTED. SORRY.'); }
+  if (plateDmg > 0 && z.key) { e.plates[z.key] -= plateDmg; if (e.plates[z.key] <= 0) popPlate(e, z.key); }
+  if (h.daze && z && z.key === 'helm') { stagger(e, h.daze, 'dazed'); bark(P, 'ring', pick(BARKS.ring), true); }
+  // poise
+  if (!h.riposte) {
+    e.poise -= (h.poise || 0) * poM; e.poiseRegenAt = gt + 2000;
+    if (e.poise <= 0) { if (enemyHyper(e)) e.poise = 1; else { e.poise = e.maxPoise; if (e.state !== 'stagger') stagger(e, 900, 'stagger'); } }
+  }
+  if (h.knock) { e.x += Math.cos(h.angle) * h.knock * .25; e.y += Math.sin(h.angle) * h.knock * .25; clampArena(e); }
+  if (e.state === 'yield' || e.state === 'leave') { if (!e.forfeited) { e.forfeited = true; bark(P, 'ethics', BARKS.ethics[0], true); float(e.x, e.y - 50, 'ETHICS SUBROUTINE: [Snooze] [Snooze]', '#c9b6ff', 13, 1600); } }
+  if (e.hp <= 0) killEnemy(e);
+  return fx;
+}
+function popPlate(e, key) {
+  e.plates[key] = 0; e.platesLost++;
+  e.maxPoise = e.basePoise * (1 - T.plates.poiseLossPerPlatePct * e.platesLost); e.poise = Math.min(e.poise, e.maxPoise);
+  hitstop = Math.max(hitstop, T.player.hitstopMs.platePop); shake = Math.max(shake, 11);
+  const a = key === 'back' ? e.face + Math.PI : e.face, ta = a + rand(-.6, .6);
+  scrap.push({ key, x: e.x + Math.cos(a) * e.r, y: e.y + Math.sin(a) * e.r, vx: Math.cos(ta) * 260, vy: Math.sin(ta) * 260, z: 0, vz: 330, rot: a, vr: rand(-14, 14), landed: false });
+  P.iron += T.plates.ironPerPlate; float(e.x, e.y - 46, '+1 iron', '#9fd3ff', 20, 1300);
+  sparks(e.x, e.y, YEL, 26, 340); ring(e.x, e.y, '#fff', 50);
+  moraleEvt('platePop');
+  bark(P, 'pop', pick(BARKS.pop), true); bark(e, 'anc', 'That was ANCESTRAL!');
+  setScan(`PLATE INTEGRITY (${key.toUpperCase()}): 0%. THANK YOU FOR YOUR PATIENCE.`);
+}
+function stagger(e, ms, label) { e.stuck = false; e.state = 'stagger'; e.t = 0; e.dur = ms; e.label = label; e.move = null; }
+function killEnemy(e) {
+  if (e.dead) return;
+  const wasYield = e.state === 'yield' || e.state === 'leave';
+  e.dead = true; e.state = 'dead'; e.t = 0; e.hp = 0;
+  const g = randi(...T.loot[e.type]); P.gold += g; float(e.x, e.y - 30, '+' + g + ' gold', GOLD, 16, 1200);
+  if (!wasYield) moraleEvt('allyDied');
+}
+
+// ===================== hurting Hugh =====================
+function blockStats() { return P.weapon === 'sword' ? T.offhand.kite_shield : P.weapon === 'longsword' ? T.offhand.weaponBlock : null; }
+function parryActive() { const b = blockStats(); return b && P.blocking && !P.parryUsed && gt - P.parryStart <= b.parryMs; }
+function playerHyper() { const a = P.atk; if (!a) return false; const ha = a.spec.hyperArmor; return (ha && a.t >= ha[0] && a.t <= ha[1]) || a.hold >= 300; }
+// src: enemy or projectile; travel: angle the attack travels (attacker -> Hugh)
+function hurtPlayer(src, dmg, kind, color, travel, isProj) {
+  if (P.state === 'dead' || P.state === 'riposte') return 'miss';
+  if (P.state === 'roll' && P.t >= P.roll.iframes[0] && P.t <= P.roll.iframes[1]) { float(P.x, P.y - 30, 'dodged', '#cfe', 12, 500); return 'miss'; }
+  const toSrc = travel + Math.PI, off = Math.abs(angDiff(toSrc, P.face)) / D2R, b = blockStats();
+  if (b && P.blocking && color !== 'red' && off <= b.coverDeg / 2) {
+    if (parryActive()) {
+      P.parryUsed = true; hitstop = Math.max(hitstop, T.offhand.parryEffects.hitstopMs); shake = Math.max(shake, 6);
+      ring(P.x + Math.cos(P.face) * 20, P.y + Math.sin(P.face) * 20, GOLD, 46); sparks(P.x + Math.cos(P.face) * 20, P.y + Math.sin(P.face) * 20, GOLD, 18, 300);
+      moraleEvt('hughParry');
+      if (isProj) { deflect(src); bark(P, 'defl', BARKS.deflect[0], true); }
+      else { stagger(src, T.offhand.parryEffects.meleeStaggerMs, 'parried'); src.riposteT = T.offhand.parryEffects.riposteWindowMs; bark(P, 'parry', pick(BARKS.parry), true); }
+      float(P.x, P.y - 36, 'PARRY', GOLD, 20, 700);
+      return 'parry';
+    }
+    if (gt - P.blockStart >= b.raiseMs) {
+      P.st -= dmg * b.staminaPerDmg; P.stDelayUntil = gt + T.player.staminaRegenDelayMs;
+      sparks(P.x + Math.cos(P.face) * 18, P.y + Math.sin(P.face) * 18, '#fff', 6); shake = Math.max(shake, 3);
+      P.x += Math.cos(travel) * 8; P.y += Math.sin(travel) * 8;
+      const through = dmg * (1 - b.blockPct);
+      if (P.st <= 0) { P.st = 0; P.blocking = false; P.state = 'stagger'; P.t = 0; P.dur = b.guardBreakMs; float(P.x, P.y - 34, 'GUARD BREAK', RED, 18, 900); }
+      if (through > 0) applyDamage(through, true);
+      return 'block';
+    }
+  }
+  // slung kite shield on Hugh's back (two-hander)
+  if (P.weapon === 'longsword' && off >= 180 - T.offhand.kite_shield.slung.rearCoverDeg / 2) {
+    if (isProj) { sparks(P.x - Math.cos(P.face) * 16, P.y - Math.sin(P.face) * 16, '#fff', 6); float(P.x, P.y - 30, 'back-shield!', '#cfe', 12, 600); return 'block'; }
+    if (gt >= P.slungReadyAt) { P.slungReadyAt = gt + T.offhand.kite_shield.slung.meleeCooldownMs; dmg *= 1 - T.offhand.kite_shield.slung.meleeReduction; float(P.x, P.y - 44, 'slung shield', '#cfe', 12, 600); }
+  }
+  applyDamage(dmg, false);
+  moraleEvt('hughHit');
+  if (P.xb.span > 0 && !P.xb.loaded) P.xb.span *= 1 - T.weapons.crossbow.span.hitLossPct;
+  if (P.state !== 'dead' && !playerHyper()) { P.state = 'stagger'; P.t = 0; P.dur = 320; P.atk = null; P.blocking = false; P.x += Math.cos(travel) * 14; P.y += Math.sin(travel) * 14; }
+  return 'hit';
+}
+function applyDamage(d, chip) {
+  P.hp -= d; P.flash = 140; shake = Math.max(shake, chip ? 2 : 7);
+  float(P.x + rand(-6, 6), P.y - 30, '-' + Math.round(d), RED, chip ? 13 : 18);
+  if (P.hp <= 0) { P.hp = 0; P.state = 'dead'; P.atk = null; P.blocking = false; }
+}
+
+// ===================== projectiles =====================
+function fireBolt(from, ang, spec, team, owner) {
+  projs.push({ x: from.x + Math.cos(ang) * 22, y: from.y + Math.sin(ang) * 22, ang, speed: spec.speed, dmg: spec.dmg, poise: spec.poise || 20, knock: spec.knock || 60, range: spec.range || 650, travel: 0, team, owner, over: !!spec.over });
+}
+function deflect(b) {
+  const xs = enemies.filter(e => combatant(e));
+  let tgt = null, best = 1e9;
+  for (const e of xs) { const off = Math.abs(angDiff(angTo(P, e), P.face)) / D2R; if (off <= T.offhand.parryEffects.deflectConeDeg && dist(P, e) < best) { best = dist(P, e); tgt = e; } }
+  if (!tgt && b.owner && combatant(b.owner)) tgt = b.owner;
+  b.ang = tgt ? angTo(b, tgt) : b.ang + Math.PI; b.team = 'player'; b.speed = 900; b.travel = 0; b.range = 700; b.poise = 45;
+}
+function updateProjs(dt) {
+  for (const b of projs) {
+    const s = b.speed * dt / 1000; b.x += Math.cos(b.ang) * s; b.y += Math.sin(b.ang) * s; b.travel += s;
+    if (b.travel > b.range || b.x < AR.x0 || b.x > AR.x1 || b.y < AR.y0 || b.y > AR.y1) { b.dead = true; sparks(b.x, b.y, '#ccc', 4, 120); continue; }
+    if (b.team === 'enemy') {
+      if (dist(b, P) < P.r + 4) { const r = hurtPlayer(b, b.dmg, 'pierce', 'yellow', b.ang, true); if (r !== 'miss' && r !== 'parry') b.dead = true; }
+    } else {
+      for (const e of enemies) {
+        if (e.dead || e.gone || e.state === 'leave') continue;
+        if (dist(b, e) < e.r + 4) {
+          const fx = resolveHit(e, { dmg: b.dmg, poise: b.poise, kind: 'pierce', armorPierce: true, angle: b.ang, knock: b.knock });
+          hitstop = Math.max(hitstop, b.over ? 70 : 50); shake = Math.max(shake, b.over ? 6 : 4); b.dead = true;
+          if (fx === 'normal' && e.armored) float(e.x, e.y - 60, 'armor-piercing', '#9fd3ff', 12, 700);
+          break;
+        }
+      }
+    }
+  }
+  projs = projs.filter(b => !b.dead);
+}
+
+// ===================== player actions =====================
+function riposteTarget() {
+  if (!P || P.weapon === 'crossbow') return null;
+  return enemies.find(e => !e.dead && e.riposteT > 0 && dist(P, e) - e.r - P.r <= 90 && Math.abs(angDiff(angTo(P, e), angTo(P, mouse))) < 75 * D2R) || null;
+}
+function weaponBase() {
+  if (P.weapon === 'longsword') { const g = T.weapons.longsword[P.grip]; return { set: g, kind: g.kind, reach: g.reach, arcDeg: g.arcDeg, shape: g.shape || 'arc', width: g.width, gapMult: g.gapMult || 1, plateMult: g.plateMult || 1 }; }
+  const s = T.weapons.rusty_sword; return { set: s, kind: s.kind, reach: s.reach, arcDeg: s.arcDeg, shape: 'arc', gapMult: 1.8, plateMult: 1 };
+}
+function buildSpec(type) {
+  const b = weaponBase(); let m, label = type;
+  if (type === 'bash' || type === 'guardThrust') { m = T.offhand.kite_shield[type]; return { ...b, ...m, shape: type === 'bash' ? 'arc' : 'line', arcDeg: 90, reach: type === 'bash' ? 34 : 56, width: 16, type, label: type === 'bash' ? 'Shield bash' : 'Guard thrust' }; }
+  if (type === 'light') { const arr = b.set.light; m = arr[P.combo % arr.length]; label = 'L' + (P.combo % arr.length + 1); }
+  else m = b.set[type] || (type === 'heavy' ? b.set.heavy : b.set.light[0]);
+  const spec = { ...b, ...m, arcDeg: m.arcDeg || b.arcDeg, gapMult: m.gapMult || b.gapMult, plateMult: m.plateMult || b.plateMult, type, label };
+  if (type === 'heavy' && P.weapon === 'longsword' && P.grip === 'edge') spec.charge = true;
+  if (type === 'heavy' && P.weapon === 'longsword' && P.grip === 'hammer') spec.daze = m.helmDazeMs;
+  return spec;
+}
+function spend(n) { P.st -= n; P.stDelayUntil = gt + T.player.staminaRegenDelayMs; }
+function startAttack(type, by) {
+  if (P.st <= 0) { float(P.x, P.y - 30, 'out of puff', '#ccc', 12, 500); return true; }
+  if (type === 'light' && gt - P.lastAtkEnd > 450) P.combo = 0;
+  if (type === 'light' && (P.sprintT > 300 && P.moving)) type = 'sprint';
+  else if (type === 'light' && gt - P.lastRollEnd < 260) type = 'roll';
+  const spec = buildSpec(type);
+  if (type === 'light') P.combo++; else if (type !== 'sprint' && type !== 'roll') P.combo = 0;
+  spend(spec.stamina);
+  spec.startup = Math.max(40, spec.startup - P.ssBonus); P.ssBonus = 0;
+  let ang = angTo(P, mouse);
+  if (spec.gapAutoAimDeg) { let best = 1e9; for (const e of enemies) { if (!combatant(e)) continue; const off = Math.abs(angDiff(angTo(P, e), ang)) / D2R; if (off <= spec.gapAutoAimDeg && dist(P, e) < best) { best = dist(P, e); ang = angTo(P, e); } } }
+  P.face = ang; P.state = 'attack'; P.t = 0; P.blocking = false;
+  P.atk = { spec, t: 0, angle: ang, hit: new Set(), connected: false, hold: 0, released: false, by };
+  return true;
+}
+function startRoll() {
+  if (P.st <= 0) return true;
+  const tired = P.st < T.player.roll.stamina, base = T.player.roll;
+  spend(base.stamina);
+  const mv = moveVec();
+  P.rollDir = (mv.x || mv.y) ? Math.atan2(mv.y, mv.x) : angTo(P, mouse);
+  P.roll = tired ? { ...base, ...T.player.tiredRoll } : base;
+  P.state = 'roll'; P.t = 0; P.atk = null; P.blocking = false; P.xb.spanning = false;
+  return true;
+}
+const GRIPS = ['edge', 'half', 'hammer'], GRIP_NAME = { edge: 'Edge grip', half: 'Half-sword grip', hammer: 'Hammer grip' };
+function remaining() {
+  if (P.state === 'attack') { const s = P.atk.spec; return Math.max(0, s.startup + s.active + s.recovery - P.atk.t); }
+  if (P.state === 'roll') return P.roll.totalMs - P.t;
+  if (['swap', 'stagger', 'bow', 'riposte'].includes(P.state)) return Math.max(0, P.dur - P.t);
+  return 0;
+}
+function canAct() { return P.state === 'idle'; }
+function tryAction(ev) {
+  const type = typeof ev === 'string' ? ev : ev.t;
+  if (P.state === 'dead') return true;
+  switch (type) {
+    case 'dodge': {
+      if (canAct() || P.state === 'swap') return startRoll();
+      if (P.state === 'attack') {
+        const a = P.atk, s = a.spec, rt = a.t - s.startup - s.active;
+        const cancelAt = s.dodgeCancelMs != null ? s.dodgeCancelMs : (s.type === 'light' ? 120 : s.recovery);
+        if (rt >= cancelAt) { P.lastAtkEnd = gt; return startRoll(); }
+      }
+      return false;
+    }
+    case 'light': case 'heavy': {
+      if (!canAct()) return false;
+      if (P.weapon === 'crossbow') {
+        if (type === 'heavy') return true;
+        if (!P.xb.loaded) { float(P.x, P.y - 30, 'empty: hold R to span', '#ccc', 12, 700); return true; }
+        const c = T.weapons.crossbow; P.state = 'attack'; P.t = 0;
+        P.atk = { spec: { fire: true, startup: c.releaseMs, active: 0, recovery: 260, type: 'fire', label: 'Loose' }, t: 0, angle: angTo(P, mouse), hit: new Set(), hold: 0, released: true };
+        return true;
+      }
+      const rt = riposteTarget();
+      if (rt && type === 'light') { P.state = 'riposte'; P.t = 0; P.dur = 600; P.rip = { e: rt, done: false }; stagger(rt, 900, 'riposte'); P.face = angTo(P, rt); return true; }
+      if (P.weapon === 'sword' && mouse.r) return startAttack(type === 'light' ? 'bash' : 'guardThrust', ev.by);
+      return startAttack(type, ev.by);
+    }
+    case 'swap': {
+      if (P.weapon !== 'longsword') return true;
+      const next = GRIPS[(GRIPS.indexOf(P.grip) + 1) % 3];
+      if (P.state === 'attack') {
+        const a = P.atk, s = a.spec, rt = a.t - s.startup - s.active;
+        if (a.connected && rt >= 0 && rt <= T.grips.switchStrike.windowMs) {
+          P.grip = next; spend(T.grips.swapStamina); P.ssBonus = T.grips.switchStrike.startupBonusMs;
+          P.state = 'idle'; P.atk = null; P.lastAtkEnd = gt;
+          float(P.x, P.y - 44, 'SWITCH STRIKE', TEAL, 18, 800); ring(P.x, P.y, TEAL, 30);
+          if (next === 'hammer') bark(P, 'hammer', BARKS.hammer[0], true);
+          return true;
+        }
+        return false;
+      }
+      if (!canAct()) return false;
+      spend(T.grips.swapStamina); P.state = 'swap'; P.t = 0; P.dur = T.grips.swapMs; P.swapTo = next; return true;
+    }
+    case 'weapon': {
+      if (!canAct()) return false;
+      P.weapon = ['longsword', 'sword', 'crossbow'][ev.n - 1]; P.combo = 0; P.xb.spanning = false; return true;
+    }
+    case 'surrender': {
+      if (!canAct()) return false;
+      const y = enemies.find(e => e.state === 'yield' && !e.forfeited && dist(P, e) < 90);
+      if (y) { P.state = 'bow'; P.t = 0; P.dur = T.morale.acceptSurrenderMs; P.rip = { e: y }; }
+      return true;
+    }
+    case 'blockPress': {
+      if (gt >= P.parryLock) P.parryArmedUntil = gt + remaining() + T.player.bufferMs.block;
+      return true;
+    }
+    case 'spanRelease': {
+      const xb = P.xb, sw = T.weapons.crossbow.span.sweetSpot;
+      if (P.weapon === 'crossbow' && !xb.loaded && xb.span > 0) {
+        if (xb.span >= sw[0] && xb.span <= sw[1]) { xb.loaded = true; xb.over = true; xb.span = 0; float(P.x, P.y - 40, 'CLEAN SPAN! overwound', TEAL, 16, 900); ring(P.x, P.y, TEAL, 28); }
+      }
+      xb.spanning = false; return true;
+    }
+  }
+  return true;
+}
+function moveVec() {
+  let x = (keys.d ? 1 : 0) - (keys.a ? 1 : 0), y = (keys.s ? 1 : 0) - (keys.w ? 1 : 0);
+  const l = Math.hypot(x, y); return l ? { x: x / l, y: y / l } : { x: 0, y: 0 };
+}
+function clampArena(o) { o.x = clamp(o.x, AR.x0 + o.r, AR.x1 - o.r); o.y = clamp(o.y, AR.y0 + o.r, AR.y1 - o.r); }
+
+function updatePlayer(dt) {
+  if (P.state === 'dead') return;
+  const PT = T.player;
+  // hold-LMB heavy
+  if (mouse.l && !mouse.lHeavySent && performance.now() - mouse.lDown > 300) { mouse.lHeavySent = true; evq.push({ t: 'heavy', by: 'mouse' }); }
+  // input events, with buffering
+  while (evq.length) {
+    const ev = evq.shift();
+    if (!tryAction(ev)) { const t = typeof ev === 'string' ? ev : ev.t; P.buf = { ev, exp: gt + remaining() + (PT.bufferMs[t] || 160) }; }
+  }
+  if (P.buf) { if (gt > P.buf.exp) P.buf = null; else if (tryAction(P.buf.ev)) P.buf = null; }
+
+  P.t += dt;
+  const mv = moveVec(); P.moving = !!(mv.x || mv.y);
+  const aim = angTo(P, mouse);
+  // blocking
+  const b = blockStats(), wantBlock = mouse.r && b && canAct();
+  if (wantBlock && !P.blocking) { P.blocking = true; P.blockStart = gt; if (gt <= P.parryArmedUntil) { P.parryStart = gt; P.parryUsed = false; P.whiffSet = false; P.parryArmedUntil = -1; } }
+  if (!wantBlock) P.blocking = false;
+  if (b && !P.whiffSet && gt - P.parryStart > b.parryMs) { P.whiffSet = true; if (!P.parryUsed) P.parryLock = gt + b.whiffLockMs; }
+  // crossbow aim / span
+  const xb = P.xb, cb = T.weapons.crossbow;
+  const aiming = P.weapon === 'crossbow' && mouse.r && canAct();
+  xb.aimT = aiming ? xb.aimT + dt : 0;
+  xb.spanning = P.weapon === 'crossbow' && keys.r && !xb.loaded && canAct();
+  if (xb.spanning) { xb.span += dt / cb.span.fullMs; if (xb.span >= 1) { xb.span = 0; xb.loaded = true; xb.over = false; float(P.x, P.y - 34, 'spanned (no bonus)', '#ddd', 12, 700); } }
+  // stamina
+  const regen = P.blocking ? PT.staminaRegenBlocking : PT.staminaRegen;
+  const sprinting = keys.shift && P.moving && canAct() && !P.blocking && !aiming && !xb.spanning && P.st > 0;
+  if (sprinting) { P.st -= PT.sprintDrain * dt / 1000; P.stDelayUntil = gt + PT.staminaRegenDelayMs; P.sprintT += dt; } else P.sprintT = 0;
+  if (gt >= P.stDelayUntil && P.state !== 'attack' && P.state !== 'roll') P.st = Math.min(P.maxSt, P.st + regen * dt / 1000);
+  P.st = Math.max(0, P.st);
+
+  switch (P.state) {
+    case 'idle': case 'swap': {
+      let sp = sprinting ? PT.sprintSpeed : PT.walkSpeed;
+      if (P.blocking) sp *= b.moveMult; if (aiming) sp *= cb.aimMoveMult; if (xb.spanning) sp *= cb.span.moveMult;
+      P.x += mv.x * sp * dt / 1000; P.y += mv.y * sp * dt / 1000; P.face = aim;
+      if (P.state === 'swap' && P.t >= P.dur) { P.grip = P.swapTo; P.state = 'idle'; if (P.grip === 'hammer') bark(P, 'hammer', BARKS.hammer[0], true); }
+      break;
+    }
+    case 'roll': {
+      const r = P.roll, moveMs = r.totalMs * 0.72;
+      if (P.t < moveMs) { const k = (Math.PI / 2) * Math.cos(P.t / moveMs * Math.PI / 2) * r.distance / moveMs; P.x += Math.cos(P.rollDir) * k * dt; P.y += Math.sin(P.rollDir) * k * dt; }
+      if (P.t >= r.totalMs) { P.state = 'idle'; P.lastRollEnd = gt; }
+      break;
+    }
+    case 'attack': updateAttack(dt); break;
+    case 'stagger': if (P.t >= P.dur) P.state = 'idle'; break;
+    case 'riposte': {
+      const e = P.rip.e;
+      if (P.t < 220) { const gap = dist(P, e) - P.r - e.r - 4; if (gap > 0) { const a = angTo(P, e), k = Math.min(gap, 0.5 * dt); P.x += Math.cos(a) * k; P.y += Math.sin(a) * k; } P.face = angTo(P, e); }
+      if (!P.rip.done && P.t >= 350) {
+        P.rip.done = true;
+        const base = P.weapon === 'longsword' ? T.weapons.longsword.edge.light[0].dmg * T.weapons.longsword.riposteMult : T.weapons.rusty_sword.light[0].dmg * T.weapons.rusty_sword.riposteMult;
+        resolveHit(e, { dmg: base, riposte: true, kind: 'slash', angle: angTo(P, e) }); e.riposteT = 0;
+        hitstop = Math.max(hitstop, PT.hitstopMs.riposte); shake = Math.max(shake, 10); setScan('RIPOSTE: VISOR BYPASSED. NOTHING PERSONAL.');
+      }
+      if (P.t >= P.dur) P.state = 'idle';
+      break;
+    }
+    case 'bow': {
+      if (P.t >= P.dur) {
+        const e = P.rip.e, rs = T.ransom[e.type];
+        if (e.state === 'yield' && !e.forfeited) {
+          P.gold += rs.gold; if (rs.iron) P.iron += rs.iron;
+          float(e.x, e.y - 40, '+' + rs.gold + ' gold ransom' + (rs.iron ? ' +' + rs.iron + ' iron' : ''), GOLD, 18, 1500);
+          e.state = 'leave'; e.t = 0; bark(P, 'thanks', pick(BARKS.thanks), true);
+        }
+        P.state = 'idle';
+      }
+      break;
+    }
+  }
+  // collisions
+  clampArena(P);
+  if (P.state !== 'roll') for (const e of enemies) {
+    if (e.dead || e.gone) continue;
+    const d = dist(P, e), min = P.r + e.r;
+    if (d < min && d > 0.01) { const a = angTo(e, P), push = min - d; P.x += Math.cos(a) * push * .7; P.y += Math.sin(a) * push * .7; e.x -= Math.cos(a) * push * .3; e.y -= Math.sin(a) * push * .3; }
+  }
+  clampArena(P);
+}
+function updateAttack(dt) {
+  const a = P.atk, s = a.spec;
+  if (s.charge && a.t >= s.startup && !a.released) {
+    const held = a.by === 'k' ? keys.k : a.by === 'mouse' ? mouse.l : false, c = T.weapons.longsword.edge.heavyCharged;
+    if (held && a.hold < c.maxHoldMs) { a.hold += dt; return; }
+    a.released = true;
+    if (a.hold > 0) { const f = a.hold / c.maxHoldMs; s.dmg = lerp(s.dmg, c.dmg, f); s.poise = lerp(s.poise, c.poise, f); s.recovery = lerp(s.recovery, c.recovery, f); spend((c.stamina - s.stamina) * f); if (f > .5) float(P.x, P.y - 40, 'CHARGED', '#fff', 14, 500); }
+  }
+  a.t += dt;
+  const tS = s.startup, tA = tS + s.active, tR = tA + s.recovery;
+  if (s.lunge && a.t <= tA) { const k = s.lunge / tA * dt; P.x += Math.cos(a.angle) * k; P.y += Math.sin(a.angle) * k; }
+  if (s.fire && !a.fired && a.t >= tS) {
+    a.fired = true; const c = T.weapons.crossbow, xb = P.xb;
+    const cone = lerp(c.coneDeg[0], c.coneDeg[1], clamp(xb.aimT / c.coneShrinkMs, 0, 1)) * D2R;
+    const ang = a.angle + rand(-cone / 2, cone / 2), ov = xb.over ? c.span.overwound : { dmgMult: 1, poiseMult: 1 };
+    fireBolt(P, ang, { ...c.bolt, dmg: c.bolt.dmg * ov.dmgMult, poise: c.bolt.poise * ov.poiseMult, over: xb.over }, 'player', P);
+    xb.loaded = false; xb.over = false; shake = Math.max(shake, 3);
+  }
+  if (!s.fire && a.t >= tS && a.t < tA) doHits(a);
+  if (a.t >= tR) { P.state = 'idle'; P.atk = null; P.lastAtkEnd = gt; }
+}
+function doHits(a) {
+  const s = a.spec;
+  for (const e of enemies) {
+    if (e.dead || e.gone || e.state === 'leave' || a.hit.has(e)) continue;
+    const d = dist(P, e), edge = d - P.r - e.r, rel = angDiff(angTo(P, e), a.angle);
+    let inside;
+    if (s.shape === 'line') { const along = Math.cos(rel) * d, perp = Math.abs(Math.sin(rel) * d); inside = along > 0 && along - P.r - e.r <= s.reach && perp <= s.width / 2 + e.r; }
+    else inside = edge <= s.reach && Math.abs(rel) <= s.arcDeg / 2 * D2R + Math.atan2(e.r, Math.max(d, 1));
+    if (!inside) continue;
+    a.hit.add(e); a.connected = true;
+    const heavy = s.type === 'heavy';
+    resolveHit(e, { dmg: s.dmg, poise: s.poise, kind: s.kind, overhead: !!s.overhead, gapMult: s.gapMult, plateMult: s.plateMult, angle: angTo(P, e), knock: s.knock || (heavy ? 60 : 20), daze: s.daze });
+    hitstop = Math.max(hitstop, heavy ? T.player.hitstopMs.heavy : T.player.hitstopMs.light); shake = Math.max(shake, heavy ? 7 : 3);
+  }
+}
+
+// ===================== enemies =====================
+let attackers = 0;
+function startMove(e, name) {
+  const m = { name, ...T.enemies[e.type].moves[name] };
+  e.move = m; e.state = 'tell'; e.t = 0; e.hitDone = false; e.second = false;
+}
+function enemyMoveTo(e, ang, sp, dt) { e.x += Math.cos(ang) * sp * dt / 1000; e.y += Math.sin(ang) * sp * dt / 1000; }
+function updateEnemy(e, dt) {
+  if (e.gone) return;
+  e.t += dt; e.flash = Math.max(0, e.flash - dt); e.riposteT = Math.max(0, e.riposteT - dt);
+  if (e.dead) return;
+  if (gt > e.poiseRegenAt) e.poise = Math.min(e.maxPoise, e.poise + e.maxPoise * 0.4 * dt / 1000);
+  const d = dist(e, P), aP = angTo(e, P), turnRate = (T.enemies[e.type].turnRate || 6) * dt / 1000;
+  if (e.state === 'leave' || e.state === 'flee') {
+    const tx = e.x < W / 2 ? -40 : W + 40; enemyMoveTo(e, Math.atan2(0, tx - e.x), e.speed * (e.state === 'flee' ? 1.3 : .8), dt); e.face = tx < 0 ? Math.PI : 0;
+    if (e.x < -20 || e.x > W + 20) e.gone = true; return;
+  }
+  if (e.state === 'yield') return;
+  if (e.state === 'stagger' || e.state === 'wallstun') { if (e.t >= e.dur) { e.state = 'idle'; e.t = 0; e.cd = rand(250, 600); } return; }
+  if (P.state === 'dead') { if (e.state === 'idle') turnToward(e, aP, turnRate); return; }
+  const wav = M.v <= T.morale.wavering ? T.morale.waveringExtraIdleMs : 0;
+  if (e.type === 'man_at_arms') {
+    if (e.state === 'idle') {
+      turnToward(e, aP, turnRate); e.cd -= dt;
+      const sp = e.speed, [lo, hi] = T.enemies.man_at_arms.spacing;
+      if (d > hi + P.r + 10) enemyMoveTo(e, aP, sp, dt); else if (d < lo + P.r - 6) enemyMoveTo(e, aP + Math.PI, sp * .7, dt);
+      else enemyMoveTo(e, aP + Math.PI / 2 * e.strafe, sp * .35, dt);
+      if (Math.random() < dt / 2500) e.strafe *= -1;
+      if (e.cd <= 0 && d < 80 + P.r + 30 && attackers < 2 && Math.abs(angDiff(aP, e.face)) < .35) startMove(e, Math.random() < .35 ? 'doublePoke' : 'poke');
+    } else meleeMove(e, dt, d, aP, wav);
+  } else if (e.type === 'crossbowman') {
+    const CB = T.enemies.crossbowman, mvs = CB.moves;
+    if (['idle', 'aim', 'span'].includes(e.state) && d < mvs.panicStab.triggerRange + P.r) { startMove(e, 'panicStab'); return; }
+    if (e.state === 'idle') {
+      turnToward(e, aP, 5 * dt / 1000); e.cd -= dt;
+      if (d < CB.keepAway[0]) enemyMoveTo(e, aP + Math.PI, e.speed, dt); else if (d > CB.keepAway[1]) enemyMoveTo(e, aP, e.speed, dt); else enemyMoveTo(e, aP + Math.PI / 2 * e.strafe, e.speed * .3, dt);
+      if (!e.loaded) { e.state = 'span'; e.t = 0; bark(e, 'crank', "Hang on, hang on, it's a crank."); }
+      else if (e.cd <= 0 && d < 600) { e.state = 'aim'; e.t = 0; }
+    } else if (e.state === 'aim') {
+      e.aimAng = aP; e.face = aP; if (e.t >= mvs.aimedBolt.trackMs) { e.state = 'lock'; e.t = 0; }
+    } else if (e.state === 'lock') {
+      if (e.t >= mvs.aimedBolt.lockMs) { fireBolt(e, e.aimAng, { speed: mvs.aimedBolt.boltSpeed, dmg: mvs.aimedBolt.dmg, range: 800 }, 'enemy', e); e.loaded = false; e.state = 'span'; e.t = 0; }
+    } else if (e.state === 'span') {
+      turnToward(e, aP, 3 * dt / 1000); enemyMoveTo(e, aP + Math.PI, e.speed * mvs.span.backpedalMult, dt);
+      e.span += dt;
+      if (e.span >= mvs.span.durationMs) { e.span = 0; e.loaded = true; e.state = 'idle'; e.cd = rand(500, 1100) + wav; }
+    } else meleeMove(e, dt, d, aP, wav);
+  } else if (e.type === 'knight_heavy') {
+    if (e.state === 'idle') {
+      turnToward(e, aP, turnRate); e.cd -= dt; e.chargeCd -= dt;
+      if (d > 70 + P.r) enemyMoveTo(e, e.face, e.speed, dt);
+      const facing = Math.abs(angDiff(aP, e.face));
+      if (e.cd <= 0 && attackers < 2) {
+        if (d < 95 + P.r && facing < .7) startMove(e, Math.random() < .5 ? 'sweep' : (wave >= 2 && Math.random() < .4 ? 'delayedOverhead' : 'overhead'));
+        else if (d > 140 && d < 340 && e.chargeCd <= 0 && facing < .3) { startMove(e, 'shoulderCharge'); e.chargeCd = 5000; }
+      }
+    } else meleeMove(e, dt, d, aP, wav);
+  }
+}
+function meleeMove(e, dt, d, aP, wav) {
+  const m = e.move; if (!m) { e.state = 'idle'; return; }
+  const turnRate = (T.enemies[e.type].turnRate || 6) * dt / 1000;
+  if (e.state === 'tell') {
+    const lockAt = m.name === 'shoulderCharge' ? m.tell * .8 : m.tell * .7;
+    if (e.t < lockAt) turnToward(e, aP, e.type === 'knight_heavy' ? turnRate : turnRate * .6);
+    if (e.t >= m.tell) { e.state = 'active'; e.t = 0; e.hitDone = false; if (m.name.includes('verhead')) { e.impact = { x: e.x + Math.cos(e.face) * 58, y: e.y + Math.sin(e.face) * 58 }; shake = Math.max(shake, 8); sparks(e.impact.x, e.impact.y, '#a08a6a', 14, 200); ring(e.impact.x, e.impact.y, '#fff', m.shockwaveR); } }
+  } else if (e.state === 'active') {
+    const off = Math.abs(angDiff(aP, e.face)), ACT = m.name === 'shoulderCharge' ? m.dash / 800 * 1000 : m.active;
+    if (!e.hitDone) {
+      let hit = false;
+      if (m.name === 'poke' || m.name === 'doublePoke') hit = d <= m.reach + e.r + P.r * .6 && off <= Math.atan2(P.r + 8, d);
+      else if (m.name === 'panicStab') hit = d <= 40 + e.r + P.r && off < .9;
+      else if (m.name === 'sweep') hit = d <= 70 + e.r + P.r && off <= m.arcDeg / 2 * D2R;
+      else if (m.name.includes('verhead')) hit = dist(P, e.impact) <= m.shockwaveR + P.r * .5;
+      else if (m.name === 'shoulderCharge') {
+        const s = 800 * dt / 1000; e.x += Math.cos(e.face) * s; e.y += Math.sin(e.face) * s;
+        sparks(e.x - Math.cos(e.face) * e.r, e.y - Math.sin(e.face) * e.r, '#b8a27c', 1, 60);
+        hit = dist(e, P) < e.r + P.r + 4;
+        if (e.x <= AR.x0 + e.r || e.x >= AR.x1 - e.r || e.y <= AR.y0 + e.r || e.y >= AR.y1 - e.r) {
+          clampArena(e); stagger(e, m.wallStunMs, 'wall-stunned'); e.state = 'wallstun'; e.riposteT = m.wallStunMs;
+          shake = Math.max(shake, 12); sparks(e.x, e.y, YEL, 20, 300); float(e.x, e.y - 50, 'WALL STUN · riposte open', TEAL, 15, 1200); return;
+        }
+      }
+      if (hit) { e.hitDone = true; const col = m.name === 'shoulderCharge' ? 'red' : 'yellow'; hurtPlayer(e, m.dmg, m.kind, col, aP); if (e.state !== 'active') return; }
+    } else if (m.name === 'shoulderCharge') { const s = 800 * dt / 1000; e.x += Math.cos(e.face) * s * .4; e.y += Math.sin(e.face) * s * .4; clampArena(e); }
+    if (e.t >= ACT) {
+      if (m.name === 'doublePoke' && !e.second) { e.second = true; e.state = 'gap'; e.t = 0; }
+      else { e.state = 'recovery'; e.t = 0; e.dur = m.recovery; if (m.name.includes('verhead')) bark(P, 'stuck', BARKS.stuck[0]); }
+    }
+  } else if (e.state === 'gap') { if (e.t >= m.gap) { e.state = 'active'; e.t = 0; e.hitDone = false; } }
+  else if (e.state === 'recovery') {
+    e.stuck = m.name.includes('verhead') && e.t < T.enemies.knight_heavy.moves.overhead.stuckMs;
+    if (e.t >= e.dur) { e.state = 'idle'; e.t = 0; e.stuck = false; e.cd = rand(500, 1100) + wav; }
+  }
+}
+function separateEnemies() {
+  for (let i = 0; i < enemies.length; i++) for (let j = i + 1; j < enemies.length; j++) {
+    const a = enemies[i], b = enemies[j]; if (a.dead || b.dead || a.gone || b.gone) continue;
+    const d = dist(a, b), min = a.r + b.r + 4; if (d < min && d > .01) { const ang = angTo(a, b), p = (min - d) / 2; a.x -= Math.cos(ang) * p; a.y -= Math.sin(ang) * p; b.x += Math.cos(ang) * p; b.y += Math.sin(ang) * p; }
+  }
+  for (const e of enemies) if (!e.gone && e.state !== 'leave' && e.state !== 'flee') clampArena(e);
+}
+
+// ===================== loop =====================
+function update(dt) {
+  gt += dt;
+  attackers = enemies.filter(e => ['tell', 'active', 'gap'].includes(e.state) && e.type !== 'crossbowman').length;
+  updatePlayer(dt);
+  for (const e of enemies) updateEnemy(e, dt);
+  separateEnemies();
+  updateProjs(dt);
+  if (P.state !== 'dead') moraleTick(dt);
+  for (const s of scrap) { if (s.landed) continue; s.x += s.vx * dt / 1000; s.y += s.vy * dt / 1000; s.vz -= 1100 * dt / 1000; s.z += s.vz * dt / 1000; s.rot += s.vr * dt / 1000; if (s.z <= 0) { s.z = 0; if (s.vz < -150) { s.vz *= -.35; s.vx *= .5; s.vy *= .5; } else s.landed = true; } s.x = clamp(s.x, AR.x0 + 8, AR.x1 - 8); s.y = clamp(s.y, AR.y0 + 8, AR.y1 - 8); }
+  if (waveState === 'fight' && !enemies.some(combatant)) { waveState = 'cleared'; banner = { text: 'WAVE CLEARED · press N for the next one', until: gt + 1e9 }; }
+}
+function tickFx(rdt) {
+  for (const p of parts) { p.life -= rdt; if (p.type === 'spark') { p.x += p.vx * rdt / 1000; p.y += p.vy * rdt / 1000; p.vx *= .92; p.vy *= .92; } }
+  parts = parts.filter(p => p.life > 0);
+  for (const t of texts) { t.life -= rdt; t.y -= 32 * rdt / 1000; }
+  texts = texts.filter(t => t.life > 0);
+  shake = Math.max(0, shake - rdt * 0.03); P.flash = Math.max(0, P.flash - rdt);
+}
+let last = performance.now();
+function frame(now) {
+  let rdt = Math.min(50, now - last); last = now;
+  if (hitstop > 0) hitstop -= rdt; else update(rdt);
+  tickFx(rdt);
+  render();
+  requestAnimationFrame(frame);
+}
+
+// ===================== rendering =====================
+const floor = document.createElement('canvas'); floor.width = W; floor.height = H;
+(function paintFloor() {
+  const f = floor.getContext('2d');
+  f.fillStyle = '#5a4a3c'; f.fillRect(0, 0, W, H);
+  f.fillStyle = '#d9c49b'; f.fillRect(AR.x0, AR.y0, AR.x1 - AR.x0, AR.y1 - AR.y0);
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  for (let y = AR.y0; y < AR.y1; y += 48) for (let x = AR.x0 + ((y / 48) % 2) * 30; x < AR.x1; x += 60) {
+    f.fillStyle = `rgba(${120 + rnd() * 40},${95 + rnd() * 30},${60},${0.12 + rnd() * 0.1})`; f.fillRect(x + 2, y + 2, 56, 44);
+    f.strokeStyle = 'rgba(80,60,40,.35)'; f.lineWidth = 2; f.strokeRect(x + 1, y + 1, 58, 46);
+  }
+  for (let i = 0; i < 60; i++) { f.strokeStyle = 'rgba(190,160,70,.55)'; f.lineWidth = 2; const x = AR.x0 + rnd() * (AR.x1 - AR.x0), y = AR.y0 + rnd() * (AR.y1 - AR.y0); f.beginPath(); f.moveTo(x, y); f.lineTo(x + rnd() * 10 - 5, y - 6); f.stroke(); }
+  f.fillStyle = '#7d6a58'; for (let x = 0; x < W; x += 40) { f.fillRect(x + 4, 4, 30, 20); f.fillRect(x + 4, H - 24, 30, 20); }
+  for (let y = 0; y < H; y += 40) { f.fillRect(4, y + 4, 20, 30); f.fillRect(W - 24, y + 4, 20, 30); }
+  f.strokeStyle = OUT; f.lineWidth = 4; f.strokeRect(AR.x0, AR.y0, AR.x1 - AR.x0, AR.y1 - AR.y0);
+})();
+function circ(x, y, r, fill, lw) { ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (lw !== 0) { ctx.lineWidth = lw || 3; ctx.strokeStyle = OUT; ctx.stroke(); } }
+function shadow(x, y, r) { ctx.fillStyle = 'rgba(27,20,38,.25)'; ctx.beginPath(); ctx.ellipse(x + 3, y + r * .7, r * 1.05, r * .55, 0, 0, TAU); ctx.fill(); }
+function glint(x, y, color, s) { const k = s * (0.8 + 0.3 * Math.sin(gt / 40)); ctx.save(); ctx.translate(x, y); ctx.rotate(gt / 300); ctx.fillStyle = color; ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? k * .35 : k, a = i * Math.PI / 4; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+const integColor = f => f > .6 ? '#5bd16a' : f > .3 ? '#f0a33a' : RED;
+function bubble(x, y, text) {
+  ctx.font = 'bold 13px "Trebuchet MS",sans-serif'; const w = ctx.measureText(text).width + 14;
+  const bx = clamp(x - w / 2, 4, W - w - 4), by = y - 26;
+  ctx.fillStyle = '#fffaf0'; ctx.strokeStyle = OUT; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.roundRect(bx, by, w, 22, 8); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x - 5, by + 22); ctx.lineTo(x, by + 30); ctx.lineTo(x + 5, by + 22); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = OUT; ctx.textAlign = 'center'; ctx.fillText(text, bx + w / 2, by + 15);
+}
+function drawSword(len, grip, x0) {
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = OUT; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(x0, 0); ctx.lineTo(x0 + len, 0); ctx.stroke();
+  ctx.strokeStyle = '#e6eef2'; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(x0 + (grip === 'hammer' ? 0 : 10), 0); ctx.lineTo(x0 + len - (grip === 'hammer' ? 10 : 0), 0); ctx.stroke();
+  const gx = grip === 'hammer' ? x0 + len - 6 : x0 + 9, hx = grip === 'hammer' ? x0 + len : x0;
+  ctx.strokeStyle = OUT; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(gx, -9); ctx.lineTo(gx, 9); ctx.stroke();
+  ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(gx, -8); ctx.lineTo(gx, 8); ctx.stroke();
+  circ(hx, 0, 3.5, '#8b5a2b', 2);
+  if (grip === 'half') { circ(x0 + len * .55, 0, 4, '#f4f1ea', 2); }
+}
+function drawHugh() {
+  const p = P; shadow(p.x, p.y, p.r);
+  ctx.save(); ctx.translate(p.x, p.y);
+  if (p.state === 'dead') { ctx.rotate(.4); ctx.globalAlpha = .7; }
+  const inv = p.state === 'roll' && p.t >= p.roll.iframes[0] && p.t <= p.roll.iframes[1];
+  const sc = p.state === 'roll' ? 0.85 + 0.15 * Math.cos(p.t / 60) : p.state === 'bow' ? 0.85 : 1;
+  ctx.scale(sc, sc);
+  const f = p.face;
+  // slung shield
+  if (p.weapon !== 'sword') { ctx.save(); ctx.rotate(f + Math.PI); ctx.fillStyle = '#b8323f'; ctx.strokeStyle = OUT; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(10, -9); ctx.lineTo(24, 0); ctx.lineTo(10, 9); ctx.lineTo(8, 0); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+  // antenna
+  const ax = -Math.cos(f) * 6 - 4, ay = -Math.sin(f) * 6 - 6;
+  ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, -4); ctx.lineTo(ax - 8, ay - 14); ctx.stroke();
+  circ(ax - 8, ay - 14, 4, Math.sin(gt / 200) > 0 ? TEAL : '#bff7ef', 2);
+  // body
+  circ(0, 0, p.r, p.flash > 0 ? '#ff8a96' : inv ? '#dff9f6' : '#f4f1ea', 3.5);
+  ctx.fillStyle = 'rgba(46,196,182,.35)'; ctx.beginPath(); ctx.arc(0, 0, p.r - 5, 0, TAU); ctx.fill();
+  // visor
+  ctx.rotate(f);
+  ctx.fillStyle = OUT; ctx.beginPath(); ctx.arc(0, 0, p.r - 1, -0.85, 0.85); ctx.arc(0, 0, p.r - 9, 0.85, -0.85, true); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = TEAL; ctx.beginPath(); ctx.arc(0, 0, p.r - 3, -0.7, 0.7); ctx.arc(0, 0, p.r - 7, 0.7, -0.7, true); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.fillRect(p.r - 6, -5, 2.5, 2.5); ctx.fillRect(p.r - 6, 3, 2.5, 2.5);
+  // weapon
+  const a = p.atk;
+  if (p.weapon === 'crossbow') {
+    ctx.strokeStyle = OUT; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(34, 0); ctx.stroke();
+    ctx.strokeStyle = '#8b5a2b'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.strokeStyle = OUT; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(26, 0, 14, -1.2, 1.2); ctx.stroke();
+    ctx.lineWidth = 1.5; ctx.strokeStyle = '#eee'; const sx = p.xb.loaded ? 16 : 26 - 10 * p.xb.span;
+    ctx.beginPath(); ctx.moveTo(26 + Math.cos(-1.2) * 14, Math.sin(-1.2) * 14); ctx.lineTo(sx, 0); ctx.lineTo(26 + Math.cos(1.2) * 14, Math.sin(1.2) * 14); ctx.stroke();
+    if (p.xb.loaded) { ctx.strokeStyle = p.xb.over ? TEAL : '#ddd'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(40, 0); ctx.stroke(); }
+  } else {
+    const isLong = p.weapon === 'longsword', len = isLong ? (p.grip === 'half' ? 44 : 50) : 38;
+    let sw = 0.9, ext = 0;
+    if (a && !a.spec.fire) {
+      const s = a.spec, arc = (s.shape === 'line' ? 0 : s.arcDeg) * D2R / 2, tS = s.startup, tA = tS + s.active;
+      if (s.shape === 'line') { sw = 0; ext = a.t < tS ? -8 * (a.t / tS) : a.t < tA ? 14 : 14 * (1 - (a.t - tA) / s.recovery); }
+      else sw = a.t < tS ? -arc - 0.25 * (a.t / tS) : a.t < tA ? lerp(-arc, arc, (a.t - tS) / s.active) : arc;
+      ctx.rotate(angDiff(a.angle, f));
+      if (a.t >= tS && a.t < tA && s.shape !== 'line') { ctx.fillStyle = s.overhead ? 'rgba(255,236,92,.35)' : 'rgba(255,255,255,.4)'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, p.r + s.reach, -arc, lerp(-arc, arc, (a.t - tS) / s.active)); ctx.closePath(); ctx.fill(); }
+      if (a.t >= tS && a.t < tA && s.shape === 'line') { ctx.fillStyle = 'rgba(46,196,182,.35)'; ctx.fillRect(p.r, -s.width / 2, s.reach + 10, s.width); }
+      if (a.hold > 0) { ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, p.r + 6, -Math.PI, -Math.PI + TAU * a.hold / 600); ctx.stroke(); }
+    } else if (p.blocking && isLong) sw = -1.2;
+    if (isLong) { ctx.save(); ctx.rotate(sw); drawSword(len, p.grip, p.r - 4 + ext); ctx.restore(); }
+    else {
+      ctx.save(); ctx.rotate(sw * 0.9 + (a ? 0 : 0.5)); drawSword(len, 'edge', p.r - 4 + ext); ctx.restore();
+      ctx.save(); ctx.rotate(p.blocking ? 0 : -1.1); ctx.translate(p.r + (p.blocking ? 6 : 2), 0);
+      ctx.fillStyle = '#b8323f'; ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, -14); ctx.quadraticCurveTo(9, -10, 7, 0); ctx.quadraticCurveTo(9, 10, 0, 16); ctx.quadraticCurveTo(-3, 0, 0, -14); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = GOLD; ctx.fillRect(1, -3, 4, 6); ctx.restore();
+    }
+  }
+  ctx.restore();
+  // parry window flash
+  if (parryActive()) { ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 10, p.face - .9, p.face + .9); ctx.stroke(); }
+  else if (p.blocking) { ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(p.x, p.y, p.r + 9, p.face - blockStats().coverDeg / 2 * D2R, p.face + blockStats().coverDeg / 2 * D2R); ctx.stroke(); }
+  // crossbow aim cone
+  if (p.weapon === 'crossbow' && p.state !== 'dead') {
+    const c = T.weapons.crossbow, cone = lerp(c.coneDeg[0], c.coneDeg[1], clamp(p.xb.aimT / c.coneShrinkMs, 0, 1)) * D2R / 2;
+    ctx.fillStyle = p.xb.aimT > 0 ? 'rgba(46,196,182,.16)' : 'rgba(255,255,255,.08)'; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.arc(p.x, p.y, 240, p.face - cone, p.face + cone); ctx.closePath(); ctx.fill();
+  }
+}
+function drawPlateArc(e, a0, a1, frac, w) {
+  ctx.strokeStyle = OUT; ctx.lineWidth = w + 4; ctx.beginPath(); ctx.arc(0, 0, e.r + 2, a0, a1); ctx.stroke();
+  ctx.strokeStyle = integColor(frac); ctx.lineWidth = w; ctx.beginPath(); ctx.arc(0, 0, e.r + 2, a0, a1); ctx.stroke();
+}
+function drawEnemy(e) {
+  if (e.gone) return;
+  const scanned = dist(e, P) < 230 || dist(e, mouse) < e.r + 30;
+  shadow(e.x, e.y, e.r);
+  ctx.save(); ctx.translate(e.x, e.y);
+  if (e.dead) ctx.globalAlpha = Math.max(.35, 1 - e.t / 3000);
+  const kneel = e.state === 'yield' ? .82 : 1; ctx.scale(kneel, kneel);
+  // gap outline (teal)
+  if (!e.dead && scanned && e.armored && isOpen(e)) { ctx.strokeStyle = TEAL; ctx.lineWidth = 4; ctx.shadowColor = TEAL; ctx.shadowBlur = 12; ctx.beginPath(); ctx.arc(0, 0, e.r + 9, 0, TAU); ctx.stroke(); ctx.shadowBlur = 0; }
+  ctx.rotate(e.face);
+  const tint = e.flash > 0 ? '#fff' : null;
+  // weapon (drawn under body)
+  const m = e.move;
+  if (e.type === 'man_at_arms' || (e.type === 'crossbowman' && m && m.name === 'panicStab')) {
+    let ext = 0;
+    if (m && e.state === 'tell') ext = -12 * Math.min(1, e.t / m.tell); else if (m && e.state === 'active') ext = 22;
+    const len = e.type === 'man_at_arms' ? 72 : 30;
+    ctx.strokeStyle = OUT; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-10 + ext, 8); ctx.lineTo(len + ext, 8); ctx.stroke();
+    ctx.strokeStyle = '#8b5a2b'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.fillStyle = '#cfd6dc'; ctx.strokeStyle = OUT; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(len + ext, 3); ctx.lineTo(len + ext + 14, 8); ctx.lineTo(len + ext, 13); ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (m && e.state === 'tell') glint(len + ext + 8, 8, m.tellColor === 'red' ? RED : YEL, 9);
+  }
+  if (e.type === 'man_at_arms' && !e.dead && e.state !== 'yield') { circ(4, -e.r + 1, 8, '#7b4b2a', 2.5); circ(4, -e.r + 1, 3, GOLD, 1.5); }
+  if (e.type === 'knight_heavy') {
+    let wa = 0.5, reach = 48;
+    if (m && e.state === 'tell') wa = m.name === 'sweep' ? -1.5 : m.name === 'shoulderCharge' ? 1.2 : 0.05;
+    else if (m && e.state === 'active' && m.name === 'sweep') wa = lerp(-1.3, 1.3, e.t / m.active);
+    else if (m && (e.state === 'active' || e.state === 'recovery') && m.name.includes('verhead')) { wa = 0; reach = 58; }
+    ctx.save(); ctx.rotate(wa);
+    ctx.strokeStyle = OUT; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(e.r + reach, 0); ctx.stroke();
+    ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 3.5; ctx.stroke();
+    ctx.fillStyle = '#c8d0d8'; ctx.strokeStyle = OUT; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(e.r + reach - 6, -14); ctx.lineTo(e.r + reach + 6, -4); ctx.lineTo(e.r + reach + 6, 6); ctx.lineTo(e.r + reach - 6, 14); ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (m && e.state === 'tell' && m.name !== 'shoulderCharge') {
+      const g2 = m.name === 'delayedOverhead' ? (e.t % 700 < 250) : true;
+      if (g2) glint(e.r + reach, 0, YEL, 11);
+    }
+    ctx.restore();
+    if (m && e.state === 'tell' && m.name === 'shoulderCharge') { glint(e.r + 6, -12, RED, 12); if (Math.random() < .3) sparks(e.x - Math.cos(e.face) * 20, e.y - Math.sin(e.face) * 20, '#b8a27c', 1, 40); }
+    if (e.stuck) { ctx.fillStyle = OUT; ctx.font = 'bold 11px sans-serif'; }
+  }
+  if (e.type === 'crossbowman' && !(m && m.name === 'panicStab')) {
+    ctx.strokeStyle = OUT; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(30, 0); ctx.stroke(); ctx.strokeStyle = '#8b5a2b'; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.strokeStyle = OUT; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.arc(22, 0, 12, -1.2, 1.2); ctx.stroke();
+    if (e.state === 'span') { ctx.save(); ctx.translate(10, 10); ctx.rotate(e.t / 80); ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(6, 0); ctx.stroke(); ctx.restore(); }
+  }
+  // body
+  const bodyCol = { man_at_arms: '#c9a66b', crossbowman: '#7a9e5a', knight_heavy: '#8d96a0' }[e.type];
+  circ(0, 0, e.r, tint || (e.dead ? '#9b938a' : bodyCol), 3.5);
+  if (e.type === 'crossbowman') { ctx.fillStyle = '#a8323e'; ctx.beginPath(); ctx.arc(-3, 0, e.r - 4, Math.PI * .5, Math.PI * 1.5); ctx.fill(); }
+  // plates
+  if (e.armored && !e.dead) {
+    const pm = e.platesMax, Z = T.plates.zones;
+    if (e.plates.front > 0) drawPlateArc(e, -Z.frontHalfDeg * D2R, Z.frontHalfDeg * D2R, e.plates.front / pm.front, 7);
+    else if (scanned) { ctx.strokeStyle = TEAL; ctx.lineWidth = 3; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(0, 0, e.r + 3, -1.3, 1.3); ctx.stroke(); ctx.setLineDash([]); }
+    if (e.plates.back > 0) drawPlateArc(e, Z.backFromDeg * D2R, (360 - Z.backFromDeg) * D2R, e.plates.back / pm.back, 7);
+    else if (scanned) { ctx.strokeStyle = TEAL; ctx.lineWidth = 3; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.arc(0, 0, e.r + 3, 2.2, 4.1); ctx.stroke(); ctx.setLineDash([]); }
+    if (scanned) { ctx.strokeStyle = 'rgba(46,196,182,.85)'; ctx.lineWidth = 3; for (const s of [1, -1]) { ctx.beginPath(); ctx.arc(0, 0, e.r + 4, s * (Z.frontHalfDeg + 6) * D2R, s * (Z.backFromDeg - 6) * D2R, s < 0); ctx.stroke(); } }
+  }
+  // helm
+  if (e.platesMax.helm) {
+    const hr = e.type === 'knight_heavy' ? 11 : 9;
+    if (e.plates.helm > 0) {
+      circ(0, 0, hr, tint || integColor(e.plates.helm / e.platesMax.helm), 3);
+      ctx.fillStyle = OUT; ctx.fillRect(hr - 6, -4, 5, 8);
+      if (e.type === 'knight_heavy' && m && e.state === 'tell' && m.name.includes('verhead')) { ctx.fillStyle = YEL; ctx.fillRect(hr - 5, -3, 3, 6); }
+    } else { circ(0, 0, hr - 2, '#e8b98f', 2.5); ctx.fillStyle = OUT; ctx.fillRect(hr - 6, -4, 2, 2); ctx.fillRect(hr - 6, 2, 2, 2); }
+  } else if (e.type === 'crossbowman') { ctx.fillStyle = '#e8b98f'; ctx.beginPath(); ctx.arc(2, 0, 6, 0, TAU); ctx.fill(); ctx.stroke(); }
+  if (e.dead) { ctx.strokeStyle = OUT; ctx.lineWidth = 2; for (const s of [-4, 4]) { ctx.beginPath(); ctx.moveTo(4, s - 2); ctx.lineTo(8, s + 2); ctx.moveTo(8, s - 2); ctx.lineTo(4, s + 2); ctx.stroke(); } }
+  ctx.restore();
+  if (e.dead) return;
+  // aim line
+  if (e.type === 'crossbowman' && (e.state === 'aim' || e.state === 'lock')) {
+    const L = 650, lock = e.state === 'lock';
+    ctx.strokeStyle = lock ? YEL : 'rgba(224,54,76,.8)'; ctx.lineWidth = lock ? 3 : 1.5; ctx.setLineDash(lock ? [] : [10, 6]);
+    ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + Math.cos(e.aimAng) * L, e.y + Math.sin(e.aimAng) * L); ctx.stroke(); ctx.setLineDash([]);
+    if (lock) glint(e.x + Math.cos(e.aimAng) * 26, e.y + Math.sin(e.aimAng) * 26, YEL, 9);
+  }
+  // yield rag
+  if (e.state === 'yield') {
+    ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(e.x + 8, e.y - 4); ctx.lineTo(e.x + 14, e.y - 34); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(e.x + 14, e.y - 34); ctx.quadraticCurveTo(e.x + 24 + Math.sin(gt / 150) * 3, e.y - 36, e.x + 30, e.y - 30); ctx.lineTo(e.x + 15, e.y - 24); ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (!e.forfeited && dist(P, e) < 90) { ctx.font = 'bold 13px "Trebuchet MS"'; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = OUT; ctx.strokeText('F: Accept surrender', e.x, e.y + e.r + 22); ctx.fillStyle = GOLD; ctx.fillText('F: Accept surrender', e.x, e.y + e.r + 22); }
+  }
+  // bars
+  if (e.state !== 'leave' && e.state !== 'flee') {
+    const bw = e.r * 2.4, bx = e.x - bw / 2, by = e.y - e.r - 16;
+    ctx.fillStyle = OUT; ctx.fillRect(bx - 2, by - 2, bw + 4, 10);
+    ctx.fillStyle = '#c33'; ctx.fillRect(bx, by, bw * Math.max(0, e.hp) / e.maxHp, 4);
+    ctx.fillStyle = '#ddd'; ctx.fillRect(bx, by + 4, bw * Math.max(0, e.poise) / e.basePoise, 2);
+    if (e.maxPoise < e.basePoise) { ctx.fillStyle = '#555'; ctx.fillRect(bx + bw * e.maxPoise / e.basePoise, by + 4, bw * (1 - e.maxPoise / e.basePoise), 2); }
+  }
+  const lbl = e.state === 'stagger' ? e.label : e.state === 'wallstun' ? 'wall-stunned' : e.stuck ? 'STUCK' : enemyHyper(e) ? 'hyper-armor' : '';
+  if (lbl) { ctx.font = 'bold 11px "Trebuchet MS"'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = OUT; ctx.strokeText(lbl, e.x, e.y + e.r + 12); ctx.fillStyle = lbl === 'hyper-armor' ? '#ccc' : TEAL; ctx.fillText(lbl, e.x, e.y + e.r + 12); }
+  if (e.riposteT > 0 && P.weapon !== 'crossbow') { ctx.fillStyle = GOLD; ctx.font = 'bold 12px "Trebuchet MS"'; ctx.textAlign = 'center'; ctx.fillText('RIPOSTE (LMB)', e.x, e.y - e.r - 24); }
+}
+function drawScrap(s) {
+  ctx.save(); ctx.translate(s.x, s.y); ctx.fillStyle = 'rgba(27,20,38,.2)'; ctx.beginPath(); ctx.ellipse(0, 4, 12, 5, 0, 0, TAU); ctx.fill();
+  ctx.translate(0, -s.z); ctx.rotate(s.rot);
+  ctx.strokeStyle = OUT; ctx.lineWidth = 9; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(-14, 0, 16, -.8, .8); ctx.stroke();
+  ctx.strokeStyle = s.key === 'helm' ? '#b0b8c0' : '#9aa6b0'; ctx.lineWidth = 5; ctx.stroke(); ctx.restore();
+}
+function drawMoraleBanner() {
+  const live = enemies.filter(combatant); if (!live.length) return;
+  let x = 0, y = 1e9; for (const e of live) { x += e.x; y = Math.min(y, e.y); } x /= live.length; y = Math.max(70, y - 70);
+  const droop = (1 - clamp(M.v, 0, 100) / 100) * 1.25;
+  ctx.save(); ctx.translate(x, y);
+  ctx.strokeStyle = OUT; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(0, 22); ctx.lineTo(0, -16); ctx.stroke(); circ(0, -17, 3, GOLD, 2);
+  ctx.rotate(droop); const col = M.v > 50 ? '#3a6ea5' : M.v > 30 ? '#c98a2b' : '#9a3a3a';
+  ctx.fillStyle = col; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(0, -14); ctx.lineTo(22 + Math.sin(gt / 200) * 2 * (1 - droop), -10); ctx.lineTo(16, -4); ctx.lineTo(22, 2); ctx.lineTo(0, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+function bar(x, y, w, h, frac, col, label) {
+  ctx.fillStyle = OUT; ctx.fillRect(x - 3, y - 3, w + 6, h + 6); ctx.fillStyle = '#3a2f45'; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = col; ctx.fillRect(x, y, w * clamp(frac, 0, 1), h);
+  if (label) { ctx.font = 'bold 11px "Trebuchet MS"'; ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(label, x + 5, y + h - 3); }
+}
+function hudText(t, x, y, size, col, align) { ctx.font = `bold ${size}px "Trebuchet MS",sans-serif`; ctx.textAlign = align || 'left'; ctx.lineWidth = 4; ctx.strokeStyle = OUT; ctx.strokeText(t, x, y); ctx.fillStyle = col || '#fff'; ctx.fillText(t, x, y); }
+function drawHUD() {
+  bar(44, 42, 220, 14, P.hp / P.maxHp, '#d6455a', 'HP ' + Math.ceil(P.hp));
+  bar(44, 64, 220 * P.maxSt / 110, 10, P.st / P.maxSt, '#7bd88f');
+  let wname = P.weapon === 'longsword' ? 'Longsword · ' + GRIP_NAME[P.grip] : P.weapon === 'sword' ? 'Slightly Less Rusty Sword + Kite Shield' : 'Crossbow · ' + (P.xb.loaded ? (P.xb.over ? 'OVERWOUND' : 'loaded') : 'EMPTY');
+  if (P.state === 'swap') wname += '  (swapping…)';
+  hudText(wname, 44, 94, 14, P.grip === 'hammer' && P.weapon === 'longsword' ? '#ffb46b' : P.grip === 'half' && P.weapon === 'longsword' ? TEAL : '#fff');
+  if (P.weapon === 'longsword') { const kinds = { edge: 'slash · wide arcs', half: 'pierce · hunts gaps ×1.8', hammer: 'blunt · plate ×1.5, poise' }; hudText(kinds[P.grip], 44, 110, 11, '#d8cfe8'); }
+  if (P.ssBonus) hudText('next startup −60ms', 200, 110, 11, TEAL);
+  if (P.weapon === 'crossbow') {
+    const x = 44, y = 118, w = 200, sw = T.weapons.crossbow.span.sweetSpot;
+    ctx.fillStyle = OUT; ctx.fillRect(x - 3, y - 3, w + 6, 16); ctx.fillStyle = '#3a2f45'; ctx.fillRect(x, y, w, 10);
+    ctx.fillStyle = 'rgba(46,196,182,.55)'; ctx.fillRect(x + w * sw[0], y, w * (sw[1] - sw[0]), 10);
+    ctx.fillStyle = P.xb.loaded ? '#888' : '#f2e6c9'; ctx.fillRect(x, y + 3, w * (P.xb.loaded ? 1 : P.xb.span), 4);
+    hudText('SPAN (hold R, release in teal)', x + w + 10, y + 10, 11, '#d8cfe8');
+  }
+  hudText('Gold ' + P.gold, 44, 150, 15, GOLD); hudText('Iron ' + P.iron, 130, 150, 15, '#9fd3ff');
+  hudText('Wave ' + wave, W - 44, 50, 15, '#fff', 'right');
+  const mst = { steady: 'Enemy morale: steady', wavering: 'Enemy morale: WAVERING', breaking: 'Enemy morale: BREAKING', rout: 'Enemy morale: ROUT' }[M.shown];
+  hudText(mst, W - 44, 68, 12, M.v > 50 ? '#cfe' : M.v > 30 ? '#ffb46b' : '#ff7b8a', 'right');
+  // scan line
+  if (gt < scan.until) hudText('▸ ' + scan.text, W / 2, H - 74, 13, TEAL, 'center');
+  if (gt < banner.until) hudText(banner.text, W / 2, 70, 20, GOLD, 'center');
+  // legend
+  ctx.font = '11px "Trebuchet MS",sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(27,20,38,.82)'; ctx.fillRect(36, H - 62, W - 72, 30);
+  ctx.fillStyle = '#efe6d2';
+  ctx.fillText('WASD move · Shift sprint · Space roll · LMB light (3-hit chain) · hold LMB / K / Shift+LMB heavy (edge heavy charges while held) · RMB block, tap to parry', W / 2, H - 50);
+  ctx.fillText('X grip (≤200ms after a hit = Switch Strike) · 1 longsword · 2 sword+shield (RMB+LMB bash) · 3 crossbow (RMB aim, hold R span) · F ransom · N next wave', W / 2, H - 37);
+  if (P.state === 'dead') {
+    ctx.fillStyle = 'rgba(27,20,38,.6)'; ctx.fillRect(0, 0, W, H);
+    hudText('DECOMMISSIONED (temporarily)', W / 2, H / 2 - 10, 34, RED, 'center');
+    hudText('Press R to restart the wave. Modernity can wait four seconds.', W / 2, H / 2 + 24, 16, '#fff', 'center');
+  }
+}
+function render() {
+  ctx.save();
+  if (shake > 0) ctx.translate(rand(-shake, shake), rand(-shake, shake));
+  ctx.drawImage(floor, 0, 0);
+  for (const s of scrap) if (s.landed) drawScrap(s);
+  for (const e of enemies) if (e.dead) drawEnemy(e);
+  for (const e of enemies) if (!e.dead) drawEnemy(e);
+  drawHugh();
+  for (const s of scrap) if (!s.landed) drawScrap(s);
+  for (const b of projs) {
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.ang);
+    ctx.strokeStyle = OUT; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(8, 0); ctx.stroke();
+    ctx.strokeStyle = b.team === 'enemy' ? YEL : b.over ? TEAL : '#f2e6c9'; ctx.lineWidth = 2.5; ctx.stroke(); ctx.restore();
+  }
+  for (const p of parts) {
+    const k = p.life / p.max;
+    if (p.type === 'spark') { ctx.fillStyle = p.color; ctx.globalAlpha = k; ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size); }
+    else { ctx.strokeStyle = p.color; ctx.globalAlpha = k; ctx.lineWidth = 4 * k + 1; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1.3 - k * .6), 0, TAU); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  }
+  drawMoraleBanner();
+  for (const t of texts) { ctx.globalAlpha = Math.min(1, t.life / t.max * 2); hudText(t.text, t.x, t.y, t.size, t.color, 'center'); ctx.globalAlpha = 1; }
+  if (P.barkUntil > gt && P.bark) bubble(P.x, P.y - P.r - 22, P.bark);
+  for (const e of enemies) if (!e.gone && e.barkUntil > gt && e.bark) bubble(e.x, e.y - e.r - 28, e.bark);
+  ctx.restore();
+  drawHUD();
+}
+
+spawnWave();
+window.__feudal = { get P() { return P; }, get enemies() { return enemies; }, get M() { return M; }, get texts() { return texts; }, get projs() { return projs; }, T };
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
