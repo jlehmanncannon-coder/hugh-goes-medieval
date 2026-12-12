@@ -1,0 +1,999 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hugh Goes Medieval: Dark Ages combat feel prototype</title>
+<meta name="claude:search" content="A playable top-down combat prototype for a comedy medieval action game. You control a polite white-and-teal android, fight peasants, bandits, a shielded knight and baby dragons with fists, a club and improvised junk like stools, chickens and a church bell that snap on their final hit. Soulslike rolls, parries and stamina in chunky cartoon canvas art.">
+<style>
+html,body{margin:0;height:100%;background:#1b1426;overflow:hidden;font-family:"Trebuchet MS","Segoe UI",system-ui,sans-serif}
+canvas{display:block;cursor:crosshair}
+#waves{position:fixed;top:10px;right:10px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:62vw}
+#waves button{font:700 13px "Trebuchet MS",sans-serif;background:#2a2140;color:#fff4dc;border:3px solid #1b1426;border-radius:10px;padding:5px 9px;cursor:pointer;box-shadow:0 3px 0 #1b1426}
+#waves button:hover{background:#3b2f5a;color:#ffc53d}
+#waves button b{color:#ffc53d;margin-right:4px}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="waves"></div>
+<script>
+'use strict';
+// ===== Tuning: copied from design/combat/data/01-dark-ages.json (same key names; copy numbers back and forth) =====
+const D = {
+  "player": {
+    "maxHp": 100,
+    "maxStamina": 100,
+    "staminaRegen": 52,
+    "staminaRegenDelay": 450,
+    "staminaRegenBlocking": 18,
+    "lowBatteryDelay": 900,
+    "maxPoise": 25,
+    "poiseRegen": 20,
+    "poiseRegenDelay": 1200,
+    "walkSpeed": 175,
+    "sprintSpeed": 255,
+    "sprintStaminaPerSec": 14,
+    "lockOnRange": 420,
+    "lockOnBreakRange": 560,
+    "inputBufferMs": 250,
+    "oilCans": {"count":3,"heal":45,"startup":650,"healOver":400,"recovery":250,"moveMult":0.4,"interruptible":true,"refundIfHitDuringStartup":false},
+    "hitstunMs": 280,
+    "knockdownMs": 900,
+    "knockdownIframes": [0,1100],
+    "getUpRollAllowedAt": 500
+  },
+  "core": {
+    "dodgeRoll": {"startup":40,"iframes":[40,320],"active":300,"recovery":140,"distance":150,"stamina":18,"attackCancelAt":220,"rollAttackWindow":200},
+    "backstep": {"startup":0,"iframes":[0,180],"active":220,"recovery":120,"distance":70,"stamina":10},
+    "block": {"raise":90,"frontArc":150,"staminaPerPoise":0.9,"chipMult":0,"guardBreakStaggerMs":1100,"walkMult":0.55},
+    "parry": {"name":"Polite Decline","startup":30,"window":160,"whiffRecovery":380,"stamina":6,"successStamina":0,"riposteOpenMs":1300,"bossRiposteOpenMs":1100,"slowmo":{"scale":0.35,"ms":160},"hitstopMs":90,"deflectsProjectiles":true,"deflectDmgMult":1.5},
+    "riposte": {"name":"Customer Service Escalation","startup":220,"active":120,"recovery":520,"iframesWhole":true,"dmgMultDefault":2.5,"range":60,"stamina":0},
+    "rollAttack": {"startup":160,"active":90,"recovery":330,"dmgMult":0.9,"poiseMult":0.8,"staminaMult":1},
+    "sprintAttack": {"startup":220,"active":110,"recovery":420,"dmgMult":1.25,"poiseMult":1.3,"lunge":70,"staminaMult":1.2},
+    "backstab": {"arcBehind":90,"dmgMult":2,"auto":"light within 50px of an unaware or staggered enemy's back"},
+    "chargeHeavy": {"chargeMaxMs":900,"dmgMultAtMax":1.6,"poiseMultAtMax":1.8,"hyperArmorFrom":200}
+  },
+  "feel": {
+    "hitstop": {"light":45,"heavy":75,"snap":120,"riposte":120,"parry":90,"playerHurt":60,"bossPhase":300,"kill":60},
+    "shake": {"light":[2,80],"heavy":[5,150],"snap":[9,220],"riposte":[10,300],"playerHurt":[6,180],"bossStomp":[12,350],"_format":"[amplitude px, duration ms]"},
+    "telegraphColors": {"parryable":"#ffec5c","unparryable":"#e0364c","grab":"#e0364c","fire":"#ff8a1f"},
+    "telegraphRules": "Yellow glint = parry it. Red pulse = dodge it (unparryable or grab). Orange belly/mouth glow = fire incoming. Every tell also has a sound cue and a silhouette change so colour is never the only signal."
+  },
+  "weapons": {
+    "fists": {"name":"Fists (Factory Standard)","type":"melee","class":"fast","desc":"Two industrial-grade hands. Warranty void if used for punching. Used for punching.","light":[{"startup":110,"active":60,"recovery":170,"dmg":7,"poise":6,"stamina":7,"reach":38,"arc":70,"chainAt":60,"dodgeCancel":60},{"startup":110,"active":60,"recovery":170,"dmg":7,"poise":6,"stamina":7,"reach":38,"arc":70,"chainAt":60,"dodgeCancel":60},{"startup":170,"active":80,"recovery":320,"dmg":13,"poise":14,"stamina":11,"reach":42,"arc":80,"lunge":20,"dodgeCancel":160}],"heavy":{"name":"Uppercut of Concern","startup":360,"active":80,"recovery":420,"dmg":20,"poise":30,"stamina":22,"reach":40,"arc":60,"lunge":30,"dodgeCancel":240}},
+    "club": {"name":"Club","type":"melee","class":"medium-blunt","desc":"A stick that has made some choices. Blunt damage. Good on shields.","light":[{"startup":240,"active":90,"recovery":300,"dmg":15,"poise":14,"stamina":13,"reach":52,"arc":110,"chainAt":120,"dodgeCancel":140},{"startup":260,"active":100,"recovery":380,"dmg":19,"poise":20,"stamina":15,"reach":54,"arc":120,"dodgeCancel":200}],"heavy":{"name":"Bonk Prime","startup":500,"active":100,"recovery":580,"dmg":34,"poise":48,"stamina":30,"reach":56,"arc":70,"lunge":25,"guardDmg":2,"dodgeCancel":320},"kind":"blunt"}
+  },
+  "junk": {
+    "stool": {"name":"Three-Legged Stool","dur":6,"class":"medium-blunt","light":{"startup":230,"active":90,"recovery":310,"dmg":13,"poise":14,"stamina":12,"reach":46,"arc":110},"heavy":{"startup":480,"active":100,"recovery":540,"dmg":26,"poise":36,"stamina":26,"reach":48,"arc":80},"throwDmg":14,"throwPoise":16,"snap":"Legs fly off: 3 short splinter projectiles in a 60-degree fan (6 dmg each).","desc":"Seats one. Defeats several."},
+    "cabbage": {"name":"Cabbage","dur":1,"class":"fast","light":{"startup":120,"active":60,"recovery":180,"dmg":4,"poise":4,"stamina":6,"reach":36,"arc":70},"heavy":null,"throwDmg":5,"throwPoise":6,"snap":"Slaw Burst: 60px cloud; enemies inside lose track of Hugh for 1500ms (they swing at where he was).","desc":"Leafy. Round. Tactically underrated."},
+    "live_chicken": {"name":"Live Chicken","dur":4,"class":"fast","light":{"startup":140,"active":70,"recovery":200,"dmg":6,"poise":5,"stamina":7,"reach":40,"arc":90,"extra":"+3 peck dmg 150ms after each hit"},"heavy":null,"throwDmg":3,"throwPoise":2,"snap":"The chicken leaves, deeply offended, and every enemy within 200px chases it for 2000ms (decoy). No chickens are harmed; it says so on screen.","desc":"Not a weapon. Is a weapon."},
+    "pitchfork": {"name":"Pitchfork","dur":8,"class":"reach-pierce","light":{"startup":200,"active":90,"recovery":280,"dmg":11,"poise":9,"stamina":11,"reach":78,"arc":24,"shape":"thrust"},"heavy":{"startup":420,"active":140,"recovery":520,"dmg":22,"poise":24,"stamina":24,"reach":84,"arc":24,"lunge":60,"shape":"thrust"},"throwDmg":18,"throwPoise":10,"snap":"Tines stay in the target: it bleeds 4 dmg/s for 4000ms and its poise regen stops.","desc":"Dropped by peasants. They have more. They always have more."},
+    "cartwheel": {"name":"Cartwheel","dur":10,"class":"heavy-blunt","light":{"startup":380,"active":140,"recovery":520,"dmg":22,"poise":30,"stamina":20,"reach":58,"arc":160},"heavy":{"startup":650,"active":160,"recovery":700,"dmg":40,"poise":60,"stamina":34,"reach":60,"arc":200},"throwDmg":24,"throwPoise":40,"throwSpecial":"Rolls along the ground (pierce, 380px) instead of flying.","snap":"Wheel rolls onward 300px in your facing, pierce, 20 dmg to everything in its path.","desc":"Reinventing it would be a waste. Repurposing it is not."},
+    "church_bell": {"name":"Small Church Bell","dur":6,"class":"heavy-blunt","light":{"startup":420,"active":120,"recovery":560,"dmg":20,"poise":34,"stamina":22,"reach":50,"arc":140},"heavy":{"startup":700,"active":120,"recovery":760,"dmg":36,"poise":55,"stamina":34,"reach":52,"arc":160},"throwDmg":22,"throwPoise":30,"snap":"BONG: 110px ring, 1400ms stagger on every non-boss, 30 poise on bosses. Screen ripples.","desc":"Ask not for whom it bonks."},
+    "ham": {"name":"Entire Ham","dur":7,"class":"medium-blunt","light":{"startup":240,"active":90,"recovery":320,"dmg":12,"poise":13,"stamina":12,"reach":46,"arc":110},"heavy":{"startup":470,"active":100,"recovery":540,"dmg":24,"poise":30,"stamina":26,"reach":48,"arc":80},"throwDmg":8,"throwPoise":6,"throwSpecial":"Thrown ham lands and stays: wolves and whelps eat it for 4000ms, ignoring Hugh.","snap":"Ham explodes into hamlets; wolves within 220px stop to eat for 3000ms.","desc":"Hugh cannot eat. Hugh can still appreciate a good ham."},
+    "torch": {"name":"Torch","dur":8,"class":"fast","kind":"fire","light":{"startup":160,"active":80,"recovery":230,"dmg":8,"poise":6,"stamina":9,"reach":44,"arc":100,"extra":"applies burn 3 dps for 2000ms; ignites reeds"},"heavy":null,"throwDmg":8,"throwPoise":4,"throwSpecial":"Leaves a small fire patch (r 30, 2500ms).","snap":"Fire swirl 70px r, 18 fire dmg, wolves flee for 5000ms.","desc":"Fire: humanity's first app. Still in beta."},
+    "bandit_sword": {"name":"Bandit's Sword (Borrowed)","dur":10,"class":"medium-slash","source":"disarm","light":{"startup":160,"active":80,"recovery":210,"dmg":14,"poise":9,"stamina":11,"reach":58,"arc":120},"heavy":{"startup":420,"active":120,"recovery":500,"dmg":32,"poise":32,"stamina":26,"reach":64,"arc":200},"throwDmg":20,"throwPoise":14,"snap":"Blade snaps and the hilt hits too: second hit 120ms later, 50% dmg.","desc":"He said you could borrow it. He said it by dropping it."},
+    "knight_shield": {"name":"Muck Knight's Shield","dur":8,"class":"shield","source":"disarm (guard-broken muck_knight, 50%)","light":{"startup":200,"active":90,"recovery":300,"dmg":10,"poise":22,"stamina":12,"reach":40,"arc":100,"name":"Shield Shove"},"heavy":null,"blockMods":{"staminaPerPoise":0.45,"frontArc":170,"parryWindowBonus":40},"durRule":"Loses 1 durability per block (not per hit).","throwDmg":18,"throwPoise":30,"throwSpecial":"Bounces once between two enemies within 160px.","snap":"Shield splits; the knight it came from becomes Flustered for 3000ms if he sees it.","desc":"Heraldry: a brown blob on a brown field. Very on-brand."}
+  },
+  "status": {
+    "mudCoat": {"from":"Any dodge roll that starts or ends on shallow muck","ms":12000,"fireDmgMult":0.35,"burnImmune":true,"lostOnHits":3,"visual":"Hugh turns brown, visor shows -_-","bakeRule":"Taking a fire hit while coated converts to Glazed"},
+    "glazed": {"ms":8000,"armor":0.15,"speedMult":0.9,"fireDmgMult":0.6,"endFx":"Glaze cracks off as pottery shards (cosmetic)","bark":"I have been fired. Professionally, this is new."},
+    "burning": {"dps":5,"ms":3000,"rollsToExtinguish":2,"mudExtinguishes":true},
+    "muckShallow": {"tile":"FLOOR2 in biome bogmire","moveMult":0.8,"rollDistMult":0.75,"staminaRegenMult":1},
+    "flustered": {"ms":4000,"note":"Disarmed humanoid: slow unarmed punches (dmg 5, tell 500), moves to re-grab its weapon. If Hugh is holding it, it tries to apologise-grab it back (tell 700, grab, steal it back)."}
+  },
+  "enemies": {
+    "_tokens": {"maxSimultaneousAttackers":2,"tokenCooldownMs":600,"note":"Enemies must hold an attack token to start a wind-up; others circle at 120-180px and feint. Ranged attackers use a separate pool of 1."},
+    "peasant_mob": {"hp":28,"poise":10,"armor":0,"speed":95,"r":13,"group":[3,7],"morale":{"onAllyDeathFleeChance":0.25,"onSnapNearbyFleeChance":0.4},"moves":{"poke":{"tell":620,"telegraph":"parryable","active":120,"recovery":700,"dmg":9,"poise":10,"reach":66,"lunge":30},"torchwave":{"tell":800,"telegraph":"fire","active":300,"recovery":600,"dmg":6,"kind":"fire","reach":50,"arc":120,"only":"torch-bearing variant (1 in 4)"}},"drops":{"pitchfork":0.4,"torch":"torch variant only, 1.0","cabbage":0.2},"loot":{"gold":[1,4]},"teaches":"Light chains, wide swings, junk pickup."},
+    "bandit": {"hp":72,"poise":32,"armor":0,"speed":130,"r":14,"moves":{"twocut":{"tell":420,"telegraph":"parryable","active":90,"gap":180,"active2":90,"recovery":520,"dmg":[11,13],"poise":[10,14],"reach":56,"parryBest":"second cut (yellow glint is brighter)"},"lunge":{"tell":560,"telegraph":"parryable","active":150,"travel":150,"recovery":680,"dmg":18,"poise":22},"dirtkick":{"tell":320,"telegraph":"unparryable","active":150,"recovery":400,"dmg":0,"effect":"screen vignette blind 1000ms","cone":[60,110]},"sidestep":{"reactsTo":"Hugh heavy startup","chance":0.35,"cooldown":3000,"distance":70}},"onParry":"Disarmed (drops bandit_sword at feet +40px), Flustered 4000ms, riposte open 1300ms.","loot":{"gold":[8,16]},"teaches":"Parry -> disarm -> grab their weapon."},
+    "muck_knight": {"guard":true,"hp":165,"poise":70,"armor":0.3,"resist":{"blunt":0.8,"slash":1.15},"speed":88,"r":16,"shield":{"frontArc":120,"blocksAll":true,"guardMeter":3,"guardMeterRegenMs":2500,"heavyCosts":1,"snapCosts":3,"blockedLightRecoilMs":260},"moves":{"bash":{"tell":500,"telegraph":"parryable","active":120,"recovery":520,"dmg":13,"poise":28,"reach":44},"overhead":{"tell":820,"telegraph":"unparryable","active":140,"recovery":900,"dmg":30,"poise":40,"reach":60},"mudstomp":{"tell":720,"telegraph":"unparryable","active":200,"recovery":700,"dmg":10,"r":72,"effect":"creates shallow muck r 60 for 15000ms"},"whistle":{"tell":600,"effect":"calls 2 peasant_mob if heat >= 2","cooldown":20000}},"onGuardBreak":"Stagger 1400ms, riposte open, 50% drops knight_shield.","loot":{"gold":[20,35],"timber":[1,2]},"teaches":"Read red = dodge; break guard with heavies or Snaps; flank."},
+    "dragon_whelp": {"hp":55,"poise":20,"armor":0,"resist":{"fire":0,"blunt":1.2},"speed":150,"r":12,"flying":true,"hoverZ":26,"moves":{"spit":{"tell":520,"telegraph":"fire (cheeks puff)","projectile":{"speed":260,"r":9,"dmg":12,"kind":"fire","deflectable":true},"recovery":480},"dive":{"tell":620,"telegraph":"parryable (rises, shadow shrinks)","active":200,"travel":200,"recovery":700,"dmg":14,"poise":14,"landsMs":700},"tantrum":{"hpBelow":0.3,"tell":400,"telegraph":"unparryable","active":900,"dmg":4,"hitEvery":150,"r":40,"note":"Rolls on the ground kicking. Grounded = free hits after."}},"loot":{"gold":[6,12]},"teaches":"Parry projectiles back; Mud Coat; previews Gristlemaw."}
+  }
+};
+
+// ===== Basics =====
+const TAU = Math.PI * 2, PI = Math.PI;
+const C = { ink: '#1b1426', paper: '#fff4dc', gold: '#ffc53d', red: '#e0364c', teal: '#2ec4b6', ui: '#2a2140',
+  yel: D.feel.telegraphColors.parryable, unp: D.feel.telegraphColors.unparryable, fire: D.feel.telegraphColors.fire,
+  muck: '#6e4b2a', muckD: '#4c321c', bog: '#5b7d3e' };
+const WORLD = { w: 1400, h: 900 };
+const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const angTo = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
+const wrapA = d => { d = d % TAU; if (d > PI) d -= TAU; if (d < -PI) d += TAU; return d; };
+const angDiff = (a, b) => Math.abs(wrapA(b - a));
+const turnTo = (a, b, max) => a + clamp(wrapA(b - a), -max, max);
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+let cw = 0, ch = 0, dpr = 1, zoom = 1;
+function resize() { dpr = window.devicePixelRatio || 1; cw = innerWidth; ch = innerHeight; cv.width = cw * dpr; cv.height = ch * dpr; cv.style.width = cw + 'px'; cv.style.height = ch + 'px'; zoom = clamp(Math.min(cw / 880, ch / 560), 0.5, 1.8); }
+addEventListener('resize', resize); resize();
+
+// ===== Tiny WebAudio blips (created on first input) =====
+let AC = null;
+function audioInit() { if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = false; } } }
+function blip(f, ms, type = 'square', vol = 0.05, slide = 0) {
+  if (!AC) return; const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f + slide), t + ms / 1000);
+  g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + ms / 1000); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + ms / 1000 + 0.02);
+}
+
+// ===== Input =====
+const keys = {}, mouse = { x: 0, y: 0, l: false, r: false, moved: false }, presses = [];
+addEventListener('keydown', e => {
+  if (['Tab', 'Space', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  if (e.repeat) return; keys[e.code] = true; presses.push(e.code); audioInit();
+});
+addEventListener('keyup', e => { keys[e.code] = false; presses.push('up:' + e.code); });
+cv.addEventListener('mousedown', e => { audioInit(); if (e.button === 0) { mouse.l = true; presses.push('LMB'); } if (e.button === 2) { mouse.r = true; presses.push('RMB'); } if (e.button === 1) { e.preventDefault(); presses.push('Tab'); } });
+addEventListener('mouseup', e => { if (e.button === 0 && mouse.l) { mouse.l = false; presses.push('up:LMB'); } if (e.button === 2) { mouse.r = false; presses.push('up:RMB'); } });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('mousemove', e => { mouse.x = e.clientX; mouse.y = e.clientY; mouse.moved = true; });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (P.lock) switchLock(); }, { passive: false });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouse.l = mouse.r = false; });
+const blockHeld = () => !!(keys.KeyL || mouse.r);
+
+// ===== Barks (design doc section 7) =====
+const BARKS = {
+  parry: ['No, thank you!', "I'm going to have to decline.", 'That request has been denied.', 'Not today, but thank you for asking.'],
+  disarm: ["I'll just hold onto this for you.", 'Borrowing! Not stealing. Borrowing.', "You dropped this. It's mine now. Sorry."],
+  riposte: ['Escalating to a supervisor.', 'Let me transfer you.', 'Your call is important to me.'],
+  snap: ['It was a good stool.', "That's showbiz.", 'Warranty void.', 'Recycling!'],
+  yeet: ['Catch!', 'Incoming!', 'Return to sender!'],
+  lowbat: ['Battery at 4%.', 'Please plug me into... a tree? Is that how this works?'],
+  heal: ['Mm. Viscous.', "Ahh, that's the good stuff.", 'Ten weight. Lovely.'],
+  hurt: ['Ow. Noted.', "I'll be filing feedback.", 'That was not in the brochure.'],
+  mud: ['This is fine. This is a spa.', 'Exfoliating.'],
+  kill: ['Snoozed.', 'Reminder set for 2300.', 'Ethics later, empire now.'],
+  die: ['Have you tried turning me off and on again? Doing that now.'],
+  glazed: ['I have been fired. Professionally, this is new.'],
+  pick: { stool: 'This will do.', cabbage: 'A tactical vegetable.', live_chicken: 'Please hold still, ma\'am.', church_bell: "I'll ring you later.", ham: 'Respect.', bandit_sword: "I'll just hold onto this for you.", torch: 'Fire: still in beta.', pitchfork: 'They always have more.', cartwheel: 'No need to reinvent it.', knight_shield: 'Very on-brand.' },
+};
+const PEASANT_YELLS = ['Demon!', 'Saint!', 'Very shiny knight!', 'Get the spoon-man!'];
+const pools = {};
+function barkLine(cat) { const s = BARKS[cat]; if (!pools[cat] || !pools[cat].length) pools[cat] = [...s].sort(() => Math.random() - 0.5); return pools[cat].pop(); }
+let lastBark = -1e9;
+function bark(cat, force, line) { // one bark per 6s; important beats may cut in after 2.5s
+  if (now - lastBark < (force ? 2500 : 6000)) return; lastBark = now; P.bubble = { s: line || barkLine(cat), t: 2400 };
+}
+
+// ===== World state =====
+let P, enemies, props, projs, parts, texts, mucks, timers, spots, chickens, waveName = '', waveKey = 0, gt = 0, now = 0;
+let hitstop = 0, slowmo = 0, shakeA = 0, shakeT = 0, shakeD = 1, camX = 700, camY = 450, ethics = null, buf = null, banner = null, cleared = false;
+const STATIC_MUCK = [[330, 300, 120, 72], [1010, 640, 150, 88], [780, 235, 85, 55], [300, 705, 95, 60], [1150, 250, 70, 48]];
+const SPOTS = [[520, 420], [880, 470], [640, 640], [470, 230], [1060, 380], [820, 760], [230, 520]];
+const SPAWN_POOL = ['stool', 'cabbage', 'live_chicken', 'church_bell', 'cartwheel', 'ham', 'stool', 'torch', 'cabbage'];
+const FIRST_JUNK = ['stool', 'cabbage', 'live_chicken', 'church_bell', 'cartwheel', 'ham', 'torch'];
+
+function newPlayer() {
+  const p = D.player;
+  return { x: 700, y: 470, r: 14, face: -PI / 2, hp: p.maxHp, st: p.maxStamina, poise: p.maxPoise, state: 'idle', t: 0, dur: 0, weapon: 'fists', junk: null, chain: 0, lastKind: '', atk: null,
+    cans: p.oilCans.count, stUsed: -1e9, lowBatt: false, poiseHit: -1e9, mud: 0, mudHits: 0, glazed: 0, burn: 0, burnTick: 0, burnRolls: 0, blind: 0, flash: 0, ouch: 0, lock: null, bubble: null,
+    rollEnd: -1e9, lastAtkEnd: -1e9, lHeld: false, lHoldStart: 0, lCharged: false, chargeKey: null, chargeT: 0, healed: 0, rollDir: 0, rollDist: 0, rollGrab: null, rollMuck: false, dead: 0, sprint: false, iframe: false, kx: 0, ky: 0 };
+}
+function resetAll() {
+  P = newPlayer(); enemies = []; props = []; projs = []; parts = []; texts = []; timers = []; chickens = [];
+  mucks = STATIC_MUCK.map(m => ({ x: m[0], y: m[1], rx: m[2], ry: m[3], until: Infinity }));
+  spots = SPOTS.map((s, i) => ({ x: s[0], y: s[1], empty: 0 }));
+  spots.forEach((s, i) => spawnJunk(FIRST_JUNK[i % FIRST_JUNK.length], s.x, s.y));
+  buf = null; hitstop = slowmo = 0; ethics = null; cleared = false; P.lHeld = mouse.l;
+  spawnWave(5);
+}
+function later(ms, fn) { timers.push({ t: gt + ms, fn }); }
+function inMuck(x, y) { for (const m of mucks) { const dx = (x - m.x) / m.rx, dy = (y - m.y) / m.ry; if (dx * dx + dy * dy < 1) return true; } return false; }
+
+// ===== FX helpers =====
+function shake(a, ms) { if (a >= shakeA * (shakeT / shakeD || 0)) { shakeA = a; shakeT = shakeD = ms; } }
+function feel(kind) { const hs = D.feel.hitstop[kind]; if (hs) hitstop = Math.max(hitstop, hs); const sk = D.feel.shake[kind]; if (sk) shake(sk[0], sk[1]); }
+function txt(x, y, s, col = C.paper, size = 16, life = 900, vy = -40) { texts.push({ x, y, s, col, size, life, max: life, vy }); }
+function burst(x, y, n, col, spd = 160, size = 4, life = 450, kind = 'dot') {
+  for (let i = 0; i < n; i++) { const a = rnd(0, TAU), v = rnd(spd * 0.3, spd); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: rnd(life * 0.6, life), max: life, col, size: rnd(size * 0.6, size), kind, rot: rnd(0, TAU), vr: rnd(-10, 10) }); }
+}
+function ring(x, y, r, col, life = 400, w = 6) { parts.push({ x, y, vx: 0, vy: 0, life, max: life, col, size: r, kind: 'ring', w }); }
+
+// ===== Junk =====
+function spawnJunk(id, x, y, dur, extra) { const j = D.junk[id]; const p = Object.assign({ id, x, y, dur: dur == null ? j.dur : dur, max: j.dur, rot: rnd(-0.6, 0.6), born: gt, hop: 0, vx: 0, vy: 0 }, extra || {}); props.push(p); return p; }
+function nearestProp(x, y, r) { let best = null, bd = r; for (const p of props) { const d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; best = p; } } return best; }
+function pickUp(p, free) {
+  props.splice(props.indexOf(p), 1);
+  if (P.junk) spawnJunk(P.junk.id, P.x - Math.cos(P.face) * 18, P.y - Math.sin(P.face) * 18, P.junk.dur, { fromE: P.junk.fromE });
+  P.junk = { id: p.id, dur: p.dur, max: p.max, fromE: p.fromE };
+  txt(P.x, P.y - 40, (free ? 'Roll-Grab: ' : '') + D.junk[p.id].name, C.gold, 15);
+  burst(p.x, p.y, 8, C.paper, 120, 3); blip(free ? 880 : 660, 60, 'triangle', 0.05);
+  bark('pick', false, BARKS.pick[p.id]);
+}
+function junkThrowKind(id) { const j = D.junk[id]; return j.kind || (/slash/.test(j.class) ? 'slash' : /pierce/.test(j.class) ? 'pierce' : 'blunt'); }
+
+// ===== Enemies =====
+function mkEnemy(type, x, y, o = {}) {
+  const d = D.enemies[type];
+  return Object.assign({ type, def: d, x, y, r: d.r, hp: d.hp, maxHp: d.hp, poise: d.poise, face: angTo({ x, y }, P), state: 'move', t: 0, move: null, token: false, tokenCd: rnd(300, 1200),
+    flash: 0, kx: 0, ky: 0, z: d.flying ? d.hoverZ : 0, armed: type === 'bandit', guard: d.shield ? d.shield.guardMeter : 0, guardRegen: 0, orbit: Math.random() < 0.5 ? 1 : -1,
+    lastHit: -1e9, spawnT: 650, dead: 0, riposte: 0, flustered: 0, confused: 0, lastSeen: { x: P.x, y: P.y }, chase: null, chaseT: 0, eat: null, eatT: 0, burn: 0, bleed: 0, tick: 0, flee: 0,
+    sideCd: 0, spitCd: rnd(800, 2000), bubble: null, hitDone: {}, tantrumUsed: false, yellCd: rnd(1500, 5000), sword: null, dirtCd: 0 }, o);
+}
+// Builds a move from the JSON. tg = telegraph colour class.
+function moveFor(e, id) {
+  const ms = D.enemies[e.type].moves, m = ms[id] || {};
+  const tg0 = (m.telegraph || 'parryable').split(' ')[0];
+  const o = { id, tg: tg0, tell: m.tell, active: m.active || 0, recovery: m.recovery || 0, kind: m.kind || 'phys', travel: 0, hits: [] };
+  const H = (at, len, dmg, poise, reach, arc, x) => Object.assign({ at, len, dmg, poise, reach, arc }, x || {});
+  switch (id) {
+    case 'poke': o.travel = m.lunge; o.hits = [H(0, m.active, m.dmg, m.poise, m.reach, 40)]; break;
+    case 'torchwave': o.hits = [H(0, m.active, m.dmg, 4, m.reach + 12, m.arc)]; break;
+    case 'twocut': o.active = m.active + m.gap + m.active2; o.travel = 24; o.hits = [H(0, m.active, m.dmg[0], m.poise[0], m.reach, 110), H(m.active + m.gap, m.active2, m.dmg[1], m.poise[1], m.reach, 110, { bright: 1 })]; break;
+    case 'lunge': o.travel = m.travel; o.hits = [H(0, m.active, m.dmg, m.poise, 34, 100)]; break;
+    case 'dirtkick': o.hits = [H(0, m.active, 0, 0, m.cone[1], m.cone[0], { blind: 1000 })]; break;
+    case 'bash': o.hits = [H(0, m.active, m.dmg, m.poise, m.reach, 90)]; o.travel = 14; break;
+    case 'overhead': o.hits = [H(0, m.active, m.dmg, m.poise, m.reach, 70)]; o.travel = 10; break;
+    case 'mudstomp': o.hits = [H(0, m.active, m.dmg, 12, m.r, 360)]; o.stomp = 1; break;
+    case 'spit': o.active = 80; o.spit = m.projectile; break;
+    case 'dive': o.travel = m.travel; o.hits = [H(0, m.active, m.dmg, m.poise, 22, 360)]; o.recovery = m.landsMs; o.dive = 1; break;
+    case 'tantrum': o.hits = []; for (let t = 0; t < m.active; t += m.hitEvery) o.hits.push(H(t, 70, m.dmg, 2, m.r, 360)); break;
+    case 'punch': Object.assign(o, { tg: 'parryable', tell: 500, active: 90, recovery: 600, hits: [H(0, 90, 5, 4, 34, 80)] }); break; // Flustered unarmed punch (status.flustered)
+    case 'grab': Object.assign(o, { tg: 'unparryable', tell: 700, active: 140, recovery: 700, travel: 30, hits: [H(0, 140, 0, 0, 36, 90, { steal: 1 })] }); break;
+  }
+  return o;
+}
+function tokenCount(kind) { let n = 0; for (const e of enemies) if (!e.dead && e.token === kind) n++; return n; }
+function grabToken(e, kind) { const max = kind === 'r' ? 1 : D.enemies._tokens.maxSimultaneousAttackers; if (tokenCount(kind) >= max) return false; e.token = kind; return true; }
+function releaseToken(e) { if (e.token) { e.token = false; e.tokenCd = D.enemies._tokens.tokenCooldownMs; } }
+function stagger(e, ms, rip) { e.state = 'stagger'; e.t = ms; e.move = null; releaseToken(e); if (rip) e.riposte = ms; }
+function shieldUp(e) { if (e.type !== 'muck_knight' || e.state === 'stagger') return false; const mv = e.move; return !(mv && (mv.id === 'overhead' || mv.id === 'mudstomp') && e.state !== 'tell'); }
+
+function hitEnemy(e, h) {
+  if (e.dead || e.spawnT > 0) return 'none';
+  const fromA = h.fromA != null ? h.fromA : angTo(e, P);
+  let dmg = h.dmg, poise = h.poise;
+  if (shieldUp(e) && !h.riposte && angDiff(e.face, fromA) < (e.def.shield.frontArc * PI / 360)) {
+    e.guardRegen = e.def.shield.guardMeterRegenMs;
+    if (h.snap) e.guard -= e.def.shield.snapCosts; else if (h.heavy || h.proj) e.guard -= h.guardDmg || e.def.shield.heavyCosts;
+    else { burst((e.x + P.x) / 2, (e.y + P.y) / 2, 8, C.gold, 200, 3); txt(e.x, e.y - 30, 'CLANK', '#c9c9c9', 15); feel('light'); blip(220, 60, 'square', 0.05); if (h.melee) recoil(); return 'blocked'; }
+    if (e.guard > 0) { burst(e.x, e.y, 10, C.gold, 220, 3); txt(e.x, e.y - 34, 'GUARD ' + e.guard + '/3', C.gold, 15); feel('heavy'); blip(180, 90, 'square', 0.06); return 'blocked'; }
+    e.guard = 0; stagger(e, 1400, true); txt(e.x, e.y - 44, 'GUARD BREAK!', C.gold, 22, 1100); feel('snap'); blip(120, 200, 'sawtooth', 0.07, -60);
+    if (Math.random() < 0.5) { spawnJunk('knight_shield', e.x + Math.cos(fromA + PI) * 30, e.y + Math.sin(fromA + PI) * 30, null, { fromE: e }); txt(e.x, e.y - 62, 'Shield dropped!', C.paper, 14); }
+  }
+  if (!h.riposte && !h.proj && e.state === 'stagger' && angDiff(e.face + PI, fromA) < PI / 4) { dmg *= D.core.backstab.dmgMult; txt(e.x, e.y - 50, 'BACKSTAB', C.gold, 16); }
+  const res = e.def.resist || {}; if (res[h.kind] === 0) { txt(e.x, e.y - 30, 'immune', C.paper, 12, 600); return 'none'; } if (res[h.kind] != null) dmg *= res[h.kind];
+  dmg *= 1 - (e.def.armor || 0); dmg = Math.max(h.dmg > 0 ? 1 : 0, Math.round(dmg));
+  e.hp -= dmg; e.poise -= poise; e.flash = 110; e.lastHit = gt;
+  const kb = (h.snap ? 260 : h.heavy ? 160 : 70) * (e.type === 'muck_knight' ? 0.4 : 1);
+  e.kx -= Math.cos(fromA) * kb; e.ky -= Math.sin(fromA) * kb;
+  txt(e.x + rnd(-8, 8), e.y - 26 - e.z, String(dmg), h.snap || h.riposte ? C.gold : C.paper, h.snap || h.riposte ? 24 : h.heavy ? 19 : 15, 800);
+  burst(e.x, e.y - e.z, h.snap ? 18 : 8, h.kind === 'fire' ? C.fire : C.paper, h.snap ? 300 : 180, h.snap ? 5 : 3);
+  feel(h.fx || 'light'); blip(h.snap ? 90 : h.heavy ? 140 : 260, h.snap ? 160 : 70, 'square', 0.06, -80);
+  if (e.hp <= 0) { kill(e); return 'hit'; }
+  if (h.staggerMs) stagger(e, h.staggerMs, false);
+  else if ((h.snap && (e.state === 'tell' || e.state === 'active')) || e.poise <= 0) { e.poise = e.def.poise; stagger(e, h.snap ? 900 : 700, false); txt(e.x, e.y - 46, h.snap && e.state !== 'stagger' ? 'INTERRUPTED' : 'STAGGER', C.paper, 14); }
+  else if (e.state === 'move' && e.type === 'bandit' && e.armed && Math.random() < 0.15) e.tokenCd = 0;
+  return 'hit';
+}
+function kill(e) {
+  e.dead = 1; e.state = 'dead'; releaseToken(e); feel('kill'); burst(e.x, e.y, 16, C.paper, 220, 4); burst(e.x, e.y, 6, C.gold, 140, 4, 600, 'shard');
+  txt(e.x, e.y - 40, '+' + Math.round(rnd(e.def.loot.gold[0], e.def.loot.gold[1] + 1)) + 'g', C.gold, 15, 1100);
+  if (P.lock === e) { P.lock = null; autoLock(); }
+  if (e.type === 'peasant_mob') {
+    const dr = e.def.drops; if (e.torch) spawnJunk('torch', e.x, e.y); else if (Math.random() < dr.pitchfork) spawnJunk('pitchfork', e.x, e.y); else if (Math.random() < dr.cabbage) spawnJunk('cabbage', e.x, e.y);
+  }
+  for (const o of enemies) if (!o.dead && o !== e && o.type === 'peasant_mob' && Math.random() < e.def.morale.onAllyDeathFleeChance) scare(o);
+  ethics = { t: 0 };
+}
+function scare(o) { if (o.state === 'stagger') return; releaseToken(o); o.state = 'flee'; o.t = 0; o.flee = 2400; say(o, "I've changed my mind about the demon thing!"); }
+function say(e, s) { e.bubble = { s, t: 1600 }; }
+
+// ===== Player combat =====
+function useSt(n) { P.st -= n; P.stUsed = gt; if (P.st <= 0) { P.st = 0; P.lowBatt = true; txt(P.x, P.y - 44, 'LOW BATTERY', C.red, 14); bark('lowbat'); } }
+function aimAngle() {
+  if (P.lock && !P.lock.dead) return angTo(P, P.lock);
+  if (mouse.moved) { const w = screenToWorld(mouse.x, mouse.y); return Math.atan2(w.y - P.y, w.x - P.x); }
+  return P.face;
+}
+function moveVec() { let x = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), y = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0); const l = Math.hypot(x, y); return l ? { x: x / l, y: y / l, l: 1 } : { x: 0, y: 0, l: 0 }; }
+function weaponSpec(kind) {
+  if (P.junk) { const j = D.junk[P.junk.id]; if (kind === 'heavy') return j.heavy || Object.assign({}, j.light, { startup: Math.round(j.light.startup * 1.7), recovery: Math.round(j.light.recovery * 1.3), dmg: j.light.dmg * 1.6, poise: j.light.poise * 1.8, stamina: j.light.stamina * 1.6 }); return j.light; }
+  const w = D.weapons[P.weapon]; return kind === 'heavy' ? w.heavy : w.light[P.chain % w.light.length];
+}
+function itemKind() { if (P.junk) return junkThrowKind(P.junk.id); return D.weapons[P.weapon].kind || 'blunt'; }
+function hyper() { return (P.state === 'charge' && P.chargeT >= D.core.chargeHeavy.hyperArmorFrom) || (P.state === 'attack' && P.atk.kind === 'heavy' && P.atk.t > P.atk.sp.startup * 0.5 && P.atk.t < P.atk.sp.startup + P.atk.sp.active); }
+function windowOpen(a) {
+  const s = P.state;
+  if (s === 'idle' || s === 'block') return true;
+  if (s === 'attack') {
+    const A = P.atk, rec = A.t - A.sp.startup - A.sp.active; if (rec < 0) return false;
+    if (a === 'roll' || a === 'parry' || a === 'yeet') return rec >= (A.sp.dodgeCancel != null ? A.sp.dodgeCancel : A.sp.recovery * 0.5);
+    if (a === 'light' || a === 'heavy') return A.sp.chainAt != null ? rec >= A.sp.chainAt : (P.junk ? rec >= A.sp.recovery * 0.55 : false);
+    return false;
+  }
+  if (s === 'roll') { if (a === 'light') return P.t >= D.core.dodgeRoll.attackCancelAt; return P.t >= P.dur - 60; }
+  if (s === 'backstep') return P.t >= P.dur - 60 && a !== 'heal';
+  return false;
+}
+function buffer(a, o) { buf = { a, o: o || {}, t: now }; }
+function execAction(a, o) {
+  if (P.dead) return true;
+  if (!windowOpen(a)) return false;
+  switch (a) {
+    case 'light': {
+      const rt = findRiposte(); if (rt) return startAttack('riposte', { target: rt });
+      if (P.state === 'roll' || gt - P.rollEnd < D.core.dodgeRoll.rollAttackWindow) return startAttack('roll');
+      if (P.sprint) return startAttack('sprint');
+      if ((P.state === 'attack' && P.atk.kind === 'light') || (gt - P.lastAtkEnd < 300 && P.lastKind === 'light')) P.chain++; else P.chain = 0;
+      if (!P.junk) P.chain %= D.weapons[P.weapon].light.length;
+      return startAttack('light');
+    }
+    case 'heavy':
+      if (o.charge && (o.key === 'LMB' ? mouse.l : keys[o.key])) { P.state = 'charge'; P.t = 0; P.chargeT = 0; P.chargeKey = o.key; banditsReact(); return true; }
+      return startAttack('heavy', { charge: 0 });
+    case 'roll': return startRoll();
+    case 'parry':
+      if (P.st <= 0) { if (blockHeld()) { P.state = 'block'; P.t = 0; } return true; } useSt(D.core.parry.stamina); P.state = 'parry'; P.t = 0; blip(520, 40, 'triangle', 0.03); return true;
+    case 'heal':
+      if (P.state === 'roll' || P.state === 'backstep') return false;
+      if (P.cans <= 0) { txt(P.x, P.y - 40, 'No oil cans!', C.red, 14); return true; }
+      P.cans--; P.state = 'heal'; P.t = 0; P.healed = 0; return true;
+    case 'pickup': { const p = nearestProp(P.x, P.y, 48); if (p) pickUp(p, false); return true; }
+    case 'yeet': if (P.junk) yeet(); return true;
+  }
+  return true;
+}
+function findRiposte() { let best = null, bd = 1e9; for (const e of enemies) { if (e.dead || e.riposte <= 0) continue; const d = dist(P, e) - e.r; if (d < D.core.riposte.range && d < bd) { bd = d; best = e; } } return best; }
+function banditsReact() {
+  const sd = D.enemies.bandit.moves.sidestep;
+  for (const e of enemies) if (e.type === 'bandit' && !e.dead && e.state === 'move' && e.sideCd <= 0 && dist(e, P) < 130) {
+    e.sideCd = sd.cooldown; if (Math.random() < sd.chance) { const a = angTo(P, e) + e.orbit * PI / 2; e.kx += Math.cos(a) * sd.distance * 5; e.ky += Math.sin(a) * sd.distance * 5; say(e, 'Nope!'); burst(e.x, e.y + 10, 5, C.muck, 80, 4); }
+  }
+}
+function startAttack(kind, o = {}) {
+  const c = D.core; const base = weaponSpec(kind === 'heavy' ? 'heavy' : 'light'); let sp = base, dm = 1, pm = 1, lunge = base.lunge || 0;
+  if (kind === 'roll') { sp = Object.assign({}, base, { startup: c.rollAttack.startup, active: c.rollAttack.active, recovery: c.rollAttack.recovery, chainAt: null, dodgeCancel: 140 }); dm = c.rollAttack.dmgMult; pm = c.rollAttack.poiseMult; }
+  if (kind === 'sprint') { sp = Object.assign({}, base, { startup: c.sprintAttack.startup, active: c.sprintAttack.active, recovery: c.sprintAttack.recovery, chainAt: null, dodgeCancel: 200, stamina: base.stamina * c.sprintAttack.staminaMult }); dm = c.sprintAttack.dmgMult; pm = c.sprintAttack.poiseMult; lunge = c.sprintAttack.lunge; }
+  if (kind === 'riposte') { const b0 = P.junk ? base : D.weapons[P.weapon].light[0]; sp = Object.assign({}, b0, { startup: c.riposte.startup, active: c.riposte.active, recovery: c.riposte.recovery, reach: Math.max(b0.reach, c.riposte.range), arc: 140, stamina: c.riposte.stamina, chainAt: null, dodgeCancel: 400 }); dm = c.riposte.dmgMultDefault; lunge = 0; }
+  if (P.st <= 0 && kind !== 'riposte') { txt(P.x, P.y - 40, 'LOW BATTERY', C.red, 13); return true; }
+  useSt(sp.stamina || 0);
+  if (kind === 'heavy' && o.charge) { const k = Math.min(1, o.charge / c.chargeHeavy.chargeMaxMs); dm *= 1 + (c.chargeHeavy.dmgMultAtMax - 1) * k; pm *= 1 + (c.chargeHeavy.poiseMultAtMax - 1) * k; }
+  const cost = P.junk && P.junk.id !== 'knight_shield' ? (kind === 'heavy' ? 2 : 1) : 0;
+  let face = o.target ? angTo(P, o.target) : aimAngle();
+  P.atk = { kind, sp, t: 0, dm, pm, hit: new Set(), connected: false, snapping: false, cost, face, target: o.target || null, total: sp.startup + sp.active + sp.recovery, lunge, charge: o.charge || 0 };
+  P.state = 'attack'; P.t = 0; P.face = face; P.lastKind = kind;
+  if (kind === 'heavy') banditsReact();
+  if (kind === 'riposte') { o.target.riposte = 0; o.target.state = 'stagger'; o.target.t = Math.max(o.target.t, sp.startup + sp.active + 200); }
+  blip(kind === 'heavy' ? 160 : 330, 40, 'triangle', 0.025, -60);
+  return true;
+}
+function meleeHits(A) {
+  for (const e of enemies) {
+    if (e.dead || e.spawnT > 0 || A.hit.has(e)) continue; if (A.target && e !== A.target) continue;
+    const d = dist(P, e); if (d > A.sp.reach + e.r + 4) continue;
+    if (d > e.r + 8 && angDiff(A.face, angTo(P, e)) > (A.sp.arc || 90) * PI / 360 + 0.2) continue;
+    A.hit.add(e);
+    let snap = A.snapping;
+    if (P.junk && A.cost > 0 && !A.connected) { A.connected = true; P.junk.dur -= A.cost; if (P.junk.dur <= 0) snap = A.snapping = true; }
+    const heavy = A.kind === 'heavy';
+    const h = { dmg: A.sp.dmg * A.dm, poise: A.sp.poise * A.pm, kind: itemKind(), heavy, melee: true, fx: A.kind === 'riposte' ? 'riposte' : heavy ? 'heavy' : 'light', guardDmg: heavy && !P.junk ? (A.sp.guardDmg || 1) : 1, riposte: A.kind === 'riposte' };
+    if (snap) { h.dmg *= 2; h.poise *= 3; h.snap = true; h.fx = 'snap'; }
+    if (A.kind === 'riposte') { txt(e.x, e.y - 60, D.core.riposte.name.toUpperCase(), C.gold, 15, 1200); bark('riposte', true); slowmo = 140; }
+    const jid = P.junk && P.junk.id;
+    const res = hitEnemy(e, h);
+    if (res === 'hit' && jid === 'live_chicken') later(150, () => { if (!e.dead) { hitEnemy(e, { dmg: 3, poise: 0, kind: 'pierce', fx: 'none' }); txt(e.x + 10, e.y - 20, 'peck', C.paper, 12); } });
+    if (res === 'hit' && jid === 'torch') { e.burn = 2000; e.burnDps = 3; }
+    if (snap && !A.snapDone) { A.snapDone = true; doSnap(jid, e, A); P.junk = null; }
+  }
+}
+function doSnap(id, e, A) {
+  const j = D.junk[id]; bark('snap', true);
+  txt(P.x, P.y - 58, 'SNAP!', C.gold, 30, 1100, -30); burst(e.x, e.y, 14, '#b07a3f', 260, 5, 700, 'shard'); ring(e.x, e.y, 60, C.gold, 300, 5);
+  const near = r => enemies.filter(o => !o.dead && dist(o, P) < r + o.r);
+  switch (id) {
+    case 'stool': for (let i = -1; i <= 1; i++) { const a = A.face + i * PI / 6; projs.push({ x: P.x, y: P.y, vx: Math.cos(a) * 480, vy: Math.sin(a) * 480, r: 6, dmg: 6, poise: 6, kind: 'pierce', owner: 'p', life: 200, type: 'splinter', hit: new Set() }); } break;
+    case 'cabbage': for (const o of enemies) if (!o.dead && dist(o, e) < 60 + o.r) { o.confused = 1500; o.lastSeen = { x: P.x, y: P.y }; say(o, '???'); } burst(e.x, e.y, 30, '#8fd16a', 160, 7, 900); txt(e.x, e.y - 30, 'SLAW BURST', '#8fd16a', 18); break;
+    case 'live_chicken': {
+      const ch = { x: e.x, y: e.y, t: 3200, dir: rnd(0, TAU) }; chickens.push(ch);
+      for (const o of enemies) if (!o.dead && dist(o, P) < 200) { o.chase = ch; o.chaseT = 2000; releaseToken(o); if (o.state !== 'stagger') { o.state = 'move'; o.move = null; } }
+      txt(e.x, e.y - 70, 'No chickens were harmed.', C.paper, 14, 2200, -15); txt(e.x, e.y - 50, 'BAWK (deeply offended)', C.gold, 16, 1500); burst(e.x, e.y, 16, '#ffffff', 200, 4, 800); break;
+    }
+    case 'pitchfork': e.bleed = 4000; txt(e.x, e.y - 50, 'TINES STUCK', C.red, 15); break;
+    case 'cartwheel': projs.push({ x: P.x + Math.cos(A.face) * 20, y: P.y + Math.sin(A.face) * 20, vx: Math.cos(A.face) * 420, vy: Math.sin(A.face) * 420, r: 16, dmg: 20, poise: 20, kind: 'blunt', owner: 'p', life: 300, type: 'wheel', pierce: true, hit: new Set([e]), rot: 0 }); break;
+    case 'church_bell':
+      for (const o of near(110)) { if (o !== e) hitEnemy(o, { dmg: 4, poise: 0, kind: 'blunt', fx: 'none', proj: true, fromA: angTo(o, P) }); if (!o.dead) { o.poise = o.def.poise; stagger(o, 1400, false); } }
+      if (!e.dead) stagger(e, 1400, false);
+      for (let i = 0; i < 3; i++) later(i * 90, () => ring(P.x, P.y, 110 + i * 30, i ? C.paper : C.gold, 520, 8 - i * 2));
+      txt(P.x, P.y - 80, 'BONG', C.gold, 40, 1300, -20); shake(12, 380); blip(98, 900, 'sine', 0.12); blip(196, 700, 'triangle', 0.05); break;
+    case 'ham': burst(e.x, e.y, 22, '#e8857a', 260, 6, 1000, 'shard'); txt(e.x, e.y - 40, 'HAMLETS', '#e8857a', 18);
+      for (const o of enemies) if (!o.dead && o.type === 'dragon_whelp' && dist(o, e) < 220) { o.eat = { x: e.x, y: e.y }; o.eatT = 3000; releaseToken(o); } break;
+    case 'torch': for (const o of near(70)) if (o !== e) hitEnemy(o, { dmg: 18, poise: 10, kind: 'fire', fx: 'none', proj: true, fromA: angTo(o, P) });
+      if (!e.dead) { e.hp -= 18 * ((e.def.resist || {}).fire ?? 1); e.burn = 2000; e.burnDps = 3; if (e.hp <= 0) kill(e); }
+      for (let i = 0; i < 24; i++) { const a = i / 24 * TAU; parts.push({ x: P.x + Math.cos(a) * 30, y: P.y + Math.sin(a) * 30, vx: Math.cos(a + 1.2) * 220, vy: Math.sin(a + 1.2) * 220, life: 500, max: 500, col: i % 2 ? C.fire : C.gold, size: 7, kind: 'dot' }); } break;
+    case 'bandit_sword': later(120, () => { if (!e.dead) { hitEnemy(e, { dmg: j.light.dmg, poise: 5, kind: 'blunt', fx: 'light' }); txt(e.x, e.y - 40, 'and the hilt', C.paper, 13); } }); break;
+  }
+  for (const o of enemies) if (!o.dead && o.type === 'peasant_mob' && o.state !== 'stagger' && dist(o, P) < 200 && Math.random() < D.enemies.peasant_mob.morale.onSnapNearbyFleeChance) scare(o);
+}
+function yeet() {
+  const id = P.junk.id, a = aimAngle(), wheel = id === 'cartwheel';
+  const j = D.junk[id], R = /(\d+)px/.exec(j.throwSpecial || '');
+  projs.push({ x: P.x + Math.cos(a) * 16, y: P.y + Math.sin(a) * 16, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, r: 12, dmg: j.throwDmg, poise: j.throwPoise, kind: junkThrowKind(id), owner: 'p', life: wheel && R ? +R[1] : 320, type: 'junk', junk: { id, dur: P.junk.dur - 1, fromE: P.junk.fromE }, pierce: wheel, hit: new Set(), rot: 0 });
+  P.junk = null; P.state = 'throw'; P.t = 0; P.dur = 220; P.face = a; useSt(6); bark('yeet'); blip(400, 80, 'triangle', 0.04, 300);
+}
+function startRoll() {
+  if (P.st <= 0) { txt(P.x, P.y - 40, 'LOW BATTERY', C.red, 13); return true; }
+  const mv = moveVec(), muck = inMuck(P.x, P.y);
+  if (mv.l) { const r = D.core.dodgeRoll; useSt(r.stamina); P.state = 'roll'; P.dur = r.startup + r.active + r.recovery; P.rollDir = Math.atan2(mv.y, mv.x); P.rollDist = r.distance * (muck ? D.status.muckShallow.rollDistMult : 1); }
+  else { const b = D.core.backstep; useSt(b.stamina); P.state = 'backstep'; P.dur = b.active + b.recovery; P.rollDir = P.face + PI; P.rollDist = b.distance * (muck ? D.status.muckShallow.rollDistMult : 1); }
+  P.t = 0; P.rollGrab = null; P.rollMuck = muck; blip(300, 60, 'sine', 0.03, -120);
+  return true;
+}
+function endRoll() {
+  P.rollEnd = gt; const coat = P.rollMuck || inMuck(P.x, P.y);
+  if (P.state === 'roll' && coat) { P.mud = D.status.mudCoat.ms; P.mudHits = 0; P.burn = 0; P.glazed = 0; txt(P.x, P.y - 40, 'MUD COAT', '#c9a26b', 16); burst(P.x, P.y, 14, C.muck, 160, 6); bark('mud'); }
+  if (P.burn > 0 && P.state === 'roll' && ++P.burnRolls >= D.status.burning.rollsToExtinguish) { P.burn = 0; txt(P.x, P.y - 40, 'Extinguished', C.paper, 14); }
+  if (P.rollGrab && props.includes(P.rollGrab)) pickUp(P.rollGrab, true);
+  P.rollGrab = null;
+}
+function parryWindow() { if (P.state !== 'parry') return false; const p = D.core.parry, bonus = P.junk && P.junk.id === 'knight_shield' ? D.junk.knight_shield.blockMods.parryWindowBonus : 0; return P.t >= p.startup && P.t < p.startup + p.window + bonus; }
+function blocking() { return P.state === 'block' && P.t >= D.core.block.raise; }
+function blockArc() { return (P.junk && P.junk.id === 'knight_shield' ? D.junk.knight_shield.blockMods.frontArc : D.core.block.frontArc) * PI / 360; }
+function parrySuccess(src) {
+  const p = D.core.parry; hitstop = Math.max(hitstop, p.hitstopMs); slowmo = p.slowmo.ms;
+  const mx = (P.x + src.x) / 2, my = (P.y + src.y) / 2; burst(mx, my, 16, C.gold, 260, 4); ring(mx, my, 40, C.gold, 300, 5);
+  txt(P.x, P.y - 50, 'POLITE DECLINE', C.gold, 20, 1100, -25); blip(1320, 120, 'triangle', 0.07); blip(1760, 160, 'sine', 0.05);
+  P.state = blockHeld() ? 'block' : 'idle'; P.t = D.core.block.raise;
+  stagger(src, p.riposteOpenMs, true);
+  if (src.type === 'bandit' && src.armed) {
+    src.armed = false; src.flustered = D.status.flustered.ms; const a = angTo(P, src);
+    src.sword = spawnJunk('bandit_sword', src.x + Math.cos(a) * 40, src.y + Math.sin(a) * 40, null, { fromE: src });
+    txt(src.x, src.y - 66, 'DISARMED!', C.paper, 18, 1200); say(src, 'My sword!'); bark('disarm', true);
+  } else bark('parry', true);
+}
+function blockHit(h, src) {
+  const shieldJ = P.junk && P.junk.id === 'knight_shield';
+  const cost = (h.poise || h.dmg) * (shieldJ ? D.junk.knight_shield.blockMods.staminaPerPoise : D.core.block.staminaPerPoise);
+  useSt(cost); burst((P.x + src.x) / 2, (P.y + src.y) / 2, 8, C.paper, 180, 3); feel('light'); blip(240, 60, 'square', 0.05);
+  txt(P.x, P.y - 36, 'block', C.paper, 12, 500);
+  if (P.junk) { P.junk.dur--; if (P.junk.dur <= 0) { txt(P.x, P.y - 54, P.junk.id === 'knight_shield' ? 'SHIELD SPLITS' : 'It broke.', C.gold, 16); burst(P.x, P.y, 12, '#b07a3f', 220, 5, 600, 'shard');
+    if (P.junk.id === 'knight_shield' && P.junk.fromE && !P.junk.fromE.dead) { P.junk.fromE.flustered = 3000; say(P.junk.fromE, 'My heraldry!'); } P.junk = null; } }
+  if (P.st <= 0) { P.state = 'stun'; P.t = 0; P.dur = D.core.block.guardBreakStaggerMs; txt(P.x, P.y - 60, 'GUARD BROKEN', C.red, 18); feel('heavy'); }
+}
+function hitPlayer(src, h, mv) {
+  if (P.dead) return 'none';
+  if (P.iframe) { if (!src.dodgedShown) { src.dodgedShown = 1; txt(P.x, P.y - 30, 'dodged', C.teal, 12, 500); } return 'dodged'; }
+  const front = angDiff(P.face, angTo(P, src));
+  if (parryWindow() && mv.tg === 'parryable' && front < PI * 0.6) { parrySuccess(src); return 'parried'; }
+  if (blocking() && mv.tg !== 'unparryable' && front < blockArc()) { blockHit(h, src); return 'blocked'; }
+  damagePlayer(h, src); return 'hit';
+}
+function damagePlayer(h, src) {
+  const S = D.status; let dmg = h.dmg;
+  if (h.kind === 'fire') {
+    if (P.mud > 0) { dmg *= S.mudCoat.fireDmgMult; P.mud = 0; P.glazed = S.glazed.ms; txt(P.x, P.y - 56, 'GLAZED!', '#e07a3c', 22, 1300); bark('glazed', true); burst(P.x, P.y, 14, '#e07a3c', 200, 5, 600, 'shard'); }
+    else if (P.glazed > 0) dmg *= S.glazed.fireDmgMult;
+    else { if (P.burn <= 0) txt(P.x, P.y - 50, 'BURNING', C.fire, 16); P.burn = S.burning.ms; P.burnRolls = 0; }
+  } else if (P.mud > 0 && dmg > 0 && ++P.mudHits >= S.mudCoat.lostOnHits) { P.mud = 0; txt(P.x, P.y - 50, 'mud fell off', '#c9a26b', 13); }
+  if (P.glazed > 0) dmg *= 1 - S.glazed.armor;
+  dmg = Math.round(dmg);
+  if (h.blind) { P.blind = h.blind; txt(P.x, P.y - 40, 'DIRT IN VISOR', C.red, 15); burst(P.x, P.y - 6, 14, C.muck, 140, 5); }
+  if (dmg <= 0) return;
+  P.hp -= dmg; P.flash = 120; P.ouch = 600; txt(P.x + rnd(-6, 6), P.y - 30, '-' + dmg, C.red, 18, 800);
+  burst(P.x, P.y, 8, h.kind === 'fire' ? C.fire : C.teal, 180, 4); feel('playerHurt'); blip(150, 110, 'sawtooth', 0.06, -60);
+  const a = angTo(src, P); P.kx += Math.cos(a) * 120; P.ky += Math.sin(a) * 120;
+  if (P.state === 'heal' && P.t < D.player.oilCans.startup) { P.state = 'idle'; txt(P.x, P.y - 66, 'Oil spilled!', C.red, 13); }
+  if (!hyper()) { P.poise -= h.poise; P.poiseHit = gt; if (P.poise <= 0) { P.poise = D.player.maxPoise; P.state = 'stun'; P.t = 0; P.dur = D.player.hitstunMs; P.atk = null; } }
+  if (dmg >= 15) bark('hurt');
+  if (P.hp <= 0) { P.hp = 0; P.dead = 1; P.state = 'dead'; P.t = 0; bark('die', true); P.lock = null; for (const e of enemies) releaseToken(e); }
+}
+function recoil() { if (P.state === 'attack') { P.state = 'stun'; P.t = 0; P.dur = D.enemies.muck_knight.shield.blockedLightRecoilMs; P.atk = null; } }
+
+// ===== Lock-on =====
+function autoLock() { let best = null, bd = D.player.lockOnRange; for (const e of enemies) { if (e.dead || e.spawnT > 0) continue; const d = dist(P, e); if (d < bd) { bd = d; best = e; } } P.lock = best; }
+function toggleLock() { if (P.lock) { P.lock = null; return; } autoLock(); if (!P.lock) txt(P.x, P.y - 40, 'nothing to lock', C.paper, 12, 600); }
+function switchLock() { const live = enemies.filter(e => !e.dead && e.spawnT <= 0 && dist(P, e) < D.player.lockOnRange).sort((a, b) => dist(P, a) - dist(P, b)); if (!live.length) return; const i = live.indexOf(P.lock); P.lock = live[(i + 1) % live.length]; }
+
+// ===== Input processing (runs every frame, even in hit-stop) =====
+const WAVEKEYS = { Digit5: 5, Digit6: 6, Digit7: 7, Digit8: 8, Digit9: 9 };
+function processInput() {
+  while (presses.length) {
+    const k = presses.shift();
+    if (k === 'LMB') { P.lHeld = true; P.lHoldStart = now; P.lCharged = false; }
+    else if (k === 'up:LMB') { if (P.lHeld && !P.lCharged) buffer('light'); P.lHeld = false; }
+    else if (k === 'KeyK') buffer('heavy', { charge: true, key: 'KeyK' });
+    else if (k === 'Space') buffer('roll');
+    else if (k === 'RMB' || k === 'KeyL') buffer('parry');
+    else if (k === 'KeyQ') buffer('heal');
+    else if (k === 'KeyF') buffer('pickup');
+    else if (k === 'KeyX') buffer('yeet');
+    else if (k === 'Tab') toggleLock();
+    else if (k === 'KeyE') switchLock();
+    else if (k === 'Digit1' || k === 'Digit2') { P.weapon = k === 'Digit1' ? 'fists' : 'club'; P.chain = 0; txt(P.x, P.y - 40, D.weapons[P.weapon].name, C.paper, 14); }
+    else if (WAVEKEYS[k]) spawnWave(WAVEKEYS[k]);
+    else if (k === 'KeyR') resetAll();
+  }
+  if (P.lHeld && !P.lCharged && now - P.lHoldStart >= 250) { P.lCharged = true; buffer('heavy', { charge: true, key: 'LMB' }); }
+  if (buf && now - buf.t > D.player.inputBufferMs) buf = null;
+}
+
+// ===== Player update =====
+function movePlayer(dx, dy) { P.x = clamp(P.x + dx, 30, WORLD.w - 30); P.y = clamp(P.y + dy, 30, WORLD.h - 30); }
+function updPlayer(dt) {
+  const pl = D.player, S = D.status, s = dt / 1000;
+  P.t += dt; P.flash = Math.max(0, P.flash - dt); P.ouch = Math.max(0, P.ouch - dt); P.blind = Math.max(0, P.blind - dt);
+  if (P.mud > 0) P.mud -= dt; if (P.glazed > 0) { P.glazed -= dt; if (P.glazed <= 0) { burst(P.x, P.y, 14, '#e07a3c', 180, 5, 600, 'shard'); txt(P.x, P.y - 40, 'glaze cracks off', '#e07a3c', 12); } }
+  if (P.burn > 0) { P.burn -= dt; if (inMuck(P.x, P.y) && S.burning.mudExtinguishes) { P.burn = 0; txt(P.x, P.y - 40, 'Pssssh', C.paper, 13); } P.burnTick += dt; if (P.burnTick >= 500) { P.burnTick = 0; P.hp -= S.burning.dps / 2; parts.push({ x: P.x + rnd(-8, 8), y: P.y, vx: 0, vy: -60, life: 400, max: 400, col: C.fire, size: 5, kind: 'dot' }); if (P.hp <= 0) damagePlayer({ dmg: 1, poise: 0 }, P); } }
+  if (P.bubble) { P.bubble.t -= dt; if (P.bubble.t <= 0) P.bubble = null; }
+  P.x += P.kx * s; P.y += P.ky * s; P.kx *= Math.pow(0.002, s); P.ky *= Math.pow(0.002, s); movePlayer(0, 0);
+  if (P.dead) { if (P.t > 2200) { const keep = P.lock; Object.assign(P, { hp: pl.maxHp, st: pl.maxStamina, cans: pl.oilCans.count, dead: 0, state: 'idle', mud: 0, glazed: 0, burn: 0, junk: null }); txt(P.x, P.y - 40, 'REBOOTED', C.teal, 18); } return; }
+  // stamina + poise regen
+  const delay = P.lowBatt ? pl.lowBatteryDelay : pl.staminaRegenDelay;
+  if (gt - P.stUsed > delay) { P.lowBatt = false; P.st = Math.min(pl.maxStamina, P.st + (P.state === 'block' ? pl.staminaRegenBlocking : pl.staminaRegen) * s); }
+  if (gt - P.poiseHit > pl.poiseRegenDelay) P.poise = Math.min(pl.maxPoise, P.poise + pl.poiseRegen * s);
+  if (P.lock && (P.lock.dead || dist(P, P.lock) > pl.lockOnBreakRange)) P.lock = null;
+  if (buf && execAction(buf.a, buf.o)) buf = null;
+  const mv = moveVec(), aim = aimAngle(), muckM = inMuck(P.x, P.y) ? S.muckShallow.moveMult : 1;
+  let spd = 0; P.iframe = false; P.sprint = false;
+  switch (P.state) {
+    case 'idle': case 'block': {
+      if (P.state === 'idle' && blockHeld() && P.t > 60) { P.state = 'block'; P.t = 0; }
+      if (P.state === 'block' && !blockHeld()) { P.state = 'idle'; P.t = 0; }
+      const sprinting = P.state === 'idle' && keys.ShiftLeft && mv.l && P.st > 0;
+      spd = (sprinting ? pl.sprintSpeed : pl.walkSpeed) * (P.state === 'block' ? D.core.block.walkMult : 1);
+      if (sprinting) { P.sprint = true; P.st -= pl.sprintStaminaPerSec * s; P.stUsed = gt; if (P.st <= 0) useSt(0); }
+      if (P.glazed > 0) spd *= S.glazed.speedMult;
+      P.face = P.lock ? aim : (mouse.moved ? aim : (mv.l ? Math.atan2(mv.y, mv.x) : P.face));
+      break;
+    }
+    case 'charge':
+      P.chargeT += dt; spd = pl.walkSpeed * 0.35; P.face = aim;
+      if (!(P.chargeKey === 'LMB' ? mouse.l : keys[P.chargeKey]) || P.chargeT >= D.core.chargeHeavy.chargeMaxMs + 600) startAttack('heavy', { charge: P.chargeT });
+      break;
+    case 'attack': {
+      const A = P.atk, sp = A.sp; A.t += dt;
+      if (A.t < sp.startup * 0.5 && !A.target) A.face = turnTo(A.face, aim, dt * 0.012);
+      P.face = A.face;
+      if (A.t >= sp.startup && A.t < sp.startup + sp.active) { if (A.lunge) movePlayer(Math.cos(A.face) * A.lunge / sp.active * dt, Math.sin(A.face) * A.lunge / sp.active * dt); meleeHits(A); }
+      if (A.kind === 'riposte') P.iframe = true;
+      if (A.t >= A.total) { P.state = 'idle'; P.t = 0; P.lastAtkEnd = gt; }
+      break;
+    }
+    case 'roll': case 'backstep': {
+      const r = P.state === 'roll' ? D.core.dodgeRoll : D.core.backstep;
+      P.iframe = P.t >= r.iframes[0] && P.t < r.iframes[1];
+      if (P.t >= r.startup && P.t < r.startup + r.active) {
+        const v = P.rollDist / r.active * dt; movePlayer(Math.cos(P.rollDir) * v, Math.sin(P.rollDir) * v);
+        if (P.state === 'roll') { P.face = P.rollDir; if (!P.rollGrab) P.rollGrab = nearestProp(P.x, P.y, 34); if (Math.random() < 0.5 && inMuck(P.x, P.y)) burst(P.x, P.y + 8, 1, C.muck, 60, 5, 300); }
+      }
+      if (P.t >= P.dur) { endRoll(); P.state = 'idle'; P.t = 0; }
+      break;
+    }
+    case 'parry': {
+      const p = D.core.parry, end = p.startup + p.window;
+      if (P.t >= end && P.t - dt < end && blockHeld()) { P.state = 'block'; P.t = D.core.block.raise; }
+      else if (P.t >= end + p.whiffRecovery) { P.state = 'idle'; P.t = 0; }
+      break;
+    }
+    case 'heal': {
+      const o = pl.oilCans; spd = pl.walkSpeed * o.moveMult;
+      if (P.t >= o.startup && P.t < o.startup + o.healOver) { const amt = o.heal * dt / o.healOver; P.hp = Math.min(pl.maxHp, P.hp + amt); if (P.healed === 0) { bark('heal'); txt(P.x, P.y - 40, '+' + o.heal, C.teal, 18); } P.healed += amt; if (Math.random() < 0.4) parts.push({ x: P.x + rnd(-10, 10), y: P.y, vx: 0, vy: -50, life: 500, max: 500, col: '#3a3a3a', size: 4, kind: 'dot' }); }
+      if (P.t >= o.startup + o.healOver + o.recovery) { P.state = 'idle'; P.t = 0; }
+      break;
+    }
+    case 'stun': case 'throw': if (P.t >= P.dur) { P.state = 'idle'; P.t = 0; } break;
+  }
+  if (spd && mv.l) { spd *= muckM; movePlayer(mv.x * spd * s, mv.y * spd * s); }
+  if (P.state === 'charge' || P.state === 'heal' || P.state === 'block') { /* face handled above */ }
+}
+
+// ===== Enemy update =====
+function targetFor(e) {
+  if (e.chase && e.chaseT > 0) return { p: e.chase, distracted: true };
+  if (e.eat && e.eatT > 0) return { p: e.eat, distracted: true };
+  if (e.type === 'dragon_whelp') { const ham = props.find(p => p.id === 'ham' && p.bait > gt); if (ham) return { p: ham, distracted: true }; }
+  if (e.type === 'bandit' && !e.armed && e.sword && props.includes(e.sword)) return { p: e.sword, sword: true };
+  if (P.dead) return { p: { x: e.x + Math.cos(e.face) * 50, y: e.y + Math.sin(e.face) * 50 }, distracted: true };
+  if (e.confused > 0) return { p: e.lastSeen };
+  e.lastSeen = { x: P.x, y: P.y }; return { p: P };
+}
+function chooseMove(e, d) {
+  const T = e.type;
+  if (T === 'peasant_mob') { if (e.torch && d < 70 && Math.random() < 0.6) return 'torchwave'; return d < 92 ? 'poke' : null; }
+  if (T === 'bandit') {
+    if (!e.armed) { if (P.junk && P.junk.id === 'bandit_sword' && P.junk.fromE === e && d < 60) return 'grab'; return d < 44 ? 'punch' : null; }
+    if (d < 62) { const r = Math.random(); if (r < 0.55) return 'twocut'; if (r < 0.78 && e.dirtCd <= 0) { e.dirtCd = 4000; return 'dirtkick'; } return d > 40 ? 'lunge' : 'twocut'; }
+    return d < 180 && Math.random() < 0.5 ? 'lunge' : null;
+  }
+  if (T === 'muck_knight') { if (d < 54) { const r = Math.random(); return r < 0.45 ? 'bash' : r < 0.8 ? 'overhead' : 'mudstomp'; } return d < 80 ? 'overhead' : null; }
+  return null;
+}
+function enemyRangeBand(e) { return e.type === 'dragon_whelp' ? [150, 230] : e.type === 'muck_knight' ? [70, 120] : [120, 180]; }
+function updEnemy(e, dt) {
+  const s = dt / 1000, def = e.def;
+  e.flash = Math.max(0, e.flash - dt);
+  if (e.bubble) { e.bubble.t -= dt; if (e.bubble.t <= 0) e.bubble = null; }
+  if (e.dead) { e.dead += dt; return; }
+  if (e.spawnT > 0) { e.spawnT -= dt; return; }
+  for (const k of ['tokenCd', 'sideCd', 'confused', 'chaseT', 'eatT', 'flustered', 'riposte', 'spitCd', 'yellCd', 'dirtCd']) if (e[k] > 0) e[k] -= dt;
+  if (e.burn > 0) { e.burn -= dt; e.tick += dt; if (e.tick >= 500) { e.tick = 0; const f = (def.resist || {}).fire ?? 1; if (f > 0) { e.hp -= e.burnDps / 2 * f; txt(e.x, e.y - 24, String(Math.round(e.burnDps / 2)), C.fire, 12, 500); if (e.hp <= 0) return kill(e); } } }
+  if (e.bleed > 0) { e.bleed -= dt; e.hp -= 4 * s; if (Math.random() < 0.2) parts.push({ x: e.x, y: e.y, vx: rnd(-20, 20), vy: 30, life: 300, max: 300, col: C.red, size: 3, kind: 'dot' }); if (e.hp <= 0) return kill(e); }
+  else if (gt - e.lastHit > 1500) e.poise = Math.min(def.poise, e.poise + def.poise * 0.6 * s);
+  if (def.shield && e.guard < def.shield.guardMeter) { e.guardRegen -= dt; if (e.guardRegen <= 0) { e.guard++; e.guardRegen = def.shield.guardMeterRegenMs; } }
+  e.x += e.kx * s; e.y += e.ky * s; e.kx *= Math.pow(0.004, s); e.ky *= Math.pow(0.004, s);
+  if (def.flying) { const want = e.state === 'stagger' || (e.move && e.move.dive && e.state === 'recover') || (e.move && e.move.id === 'tantrum') ? 0 : e.state === 'tell' && e.move && e.move.dive ? 52 : def.hoverZ + Math.sin(gt / 220 + e.x) * 3; e.z += (want - e.z) * Math.min(1, s * 8); }
+  if (e.yellCd <= 0 && e.type === 'peasant_mob') { e.yellCd = rnd(4000, 9000); if (!e.bubble && Math.random() < 0.6) say(e, pick(PEASANT_YELLS)); }
+  const T = targetFor(e), tp = T.p, d = dist(e, tp), a = angTo(e, tp);
+  switch (e.state) {
+    case 'stagger': e.t -= dt; if (e.t <= 0) { e.state = 'move'; e.riposte = 0; } break;
+    case 'flee': e.flee -= dt; e.face = turnTo(e.face, angTo(P, e), s * 8); e.x += Math.cos(e.face) * def.speed * 1.2 * s; e.y += Math.sin(e.face) * def.speed * 1.2 * s; if (e.flee <= 0) e.state = 'move'; break;
+    case 'move': {
+      let spd = def.speed * (inMuck(e.x, e.y) && !def.flying ? 0.85 : 1), mx = 0, my = 0;
+      e.face = turnTo(e.face, a, s * 7);
+      if (T.distracted) { if (d > 14) { mx = Math.cos(a); my = Math.sin(a); spd *= 1.1; } else if (Math.random() < 0.02) txt(e.x, e.y - 30, e.eat || tp.bait ? 'nom' : '?', C.paper, 12, 500); }
+      else if (T.sword) { mx = Math.cos(a) * (e.flustered > 0 ? 0.5 : 1); my = Math.sin(a) * (e.flustered > 0 ? 0.5 : 1); if (d < 14) { props.splice(props.indexOf(e.sword), 1); e.sword = null; e.armed = true; e.flustered = 0; say(e, 'Ha! Mine again.'); } else if (dist(e, P) < 40 && e.tokenCd <= 0 && grabToken(e, 'm')) startMove(e, 'punch'); }
+      else if (e.type === 'dragon_whelp') {
+        const hp = e.hp / e.maxHp, tm = def.moves.tantrum;
+        if (hp < tm.hpBelow && !e.tantrumUsed && d < 90 && grabToken(e, 'm')) { e.tantrumUsed = true; startMove(e, 'tantrum'); break; }
+        if (d < 250 && e.tokenCd <= 0 && Math.random() < 0.02 && grabToken(e, 'm')) { startMove(e, 'dive'); break; }
+        if (e.spitCd <= 0 && d < 340 && grabToken(e, 'r')) { e.spitCd = rnd(2200, 3600); startMove(e, 'spit'); break; }
+        const band = enemyRangeBand(e); const tang = a + PI / 2 * e.orbit;
+        if (d > band[1]) { mx = Math.cos(a); my = Math.sin(a); } else if (d < band[0]) { mx = -Math.cos(a); my = -Math.sin(a); } else { mx = Math.cos(tang) * 0.7; my = Math.sin(tang) * 0.7; }
+        if (Math.random() < 0.004) e.orbit *= -1;
+      } else {
+        const want = chooseMove(e, d);
+        if (want && e.tokenCd <= 0 && grabToken(e, 'm')) { startMove(e, want); break; }
+        const band = enemyRangeBand(e), has = tokenCount('m') < D.enemies._tokens.maxSimultaneousAttackers, tang = a + PI / 2 * e.orbit;
+        if (has && e.tokenCd <= 0) { mx = Math.cos(a); my = Math.sin(a); }
+        else if (d > band[1]) { mx = Math.cos(a); my = Math.sin(a); }
+        else if (d < band[0]) { mx = -Math.cos(a) * 0.8; my = -Math.sin(a) * 0.8; }
+        else { mx = Math.cos(tang) * 0.55 + Math.cos(a) * (Math.sin(gt / 300 + e.x) * 0.4); my = Math.sin(tang) * 0.55 + Math.sin(a) * (Math.sin(gt / 300 + e.x) * 0.4); }
+        if (Math.random() < 0.003) e.orbit *= -1;
+      }
+      e.x += mx * spd * s; e.y += my * spd * s;
+      break;
+    }
+    case 'tell': {
+      const mv = e.move; e.t += dt;
+      if (e.t < mv.tell - 160) e.face = turnTo(e.face, a, s * (e.type === 'muck_knight' ? 3 : 5));
+      if (e.t >= mv.tell) { e.state = 'active'; e.t = 0; e.hitDone = {}; e.dodgedShown = 0;
+        if (mv.spit) { const sp = mv.spit, fa = angTo(e, P); projs.push({ x: e.x + Math.cos(fa) * 14, y: e.y + Math.sin(fa) * 14, z: e.z, vx: Math.cos(fa) * sp.speed, vy: Math.sin(fa) * sp.speed, r: sp.r, dmg: sp.dmg, poise: 6, kind: sp.kind, owner: 'e', src: e, life: 520, type: 'fireball', deflectable: sp.deflectable, hit: new Set() }); blip(200, 120, 'sawtooth', 0.04, 200); }
+        if (mv.stomp) { mucks.push({ x: e.x, y: e.y, rx: D.enemies.muck_knight.moves.mudstomp.r - 12, ry: (D.enemies.muck_knight.moves.mudstomp.r - 12) * 0.65, until: gt + 15000 }); shake(6, 200); burst(e.x, e.y, 20, C.muck, 220, 6); blip(70, 250, 'sawtooth', 0.08); }
+        if (mv.id === 'overhead') blip(90, 160, 'sawtooth', 0.06);
+      }
+      break;
+    }
+    case 'active': {
+      const mv = e.move; e.t += dt;
+      if (mv.travel) { const v = mv.travel / mv.active * dt; e.x += Math.cos(e.face) * v; e.y += Math.sin(e.face) * v; }
+      if (mv.dive) e.z = Math.max(0, 52 * (1 - e.t / mv.active));
+      mv.hits.forEach((h, i) => {
+        if (e.hitDone[i] || e.t < h.at || e.t >= h.at + h.len) return;
+        const dd = dist(e, P); if (dd > h.reach + P.r) return;
+        if (h.arc < 360 && dd > P.r + e.r && angDiff(e.face, angTo(e, P)) > h.arc * PI / 360) return;
+        if (h.steal) { if (P.iframe || !P.junk || P.junk.id !== 'bandit_sword') return; e.hitDone[i] = 1; P.junk = null; e.armed = true; e.flustered = 0; say(e, 'Sorry! Sorry. Mine.'); txt(P.x, P.y - 40, 'Sword snatched back', C.red, 14); return; }
+        const r = hitPlayer(e, { dmg: h.dmg, poise: h.poise, kind: mv.kind, blind: h.blind }, mv);
+        if (r !== 'dodged') e.hitDone[i] = 1;
+        if (r === 'parried') return;
+      });
+      if (e.state === 'active' && e.t >= mv.active) { e.state = 'recover'; e.t = 0; if (mv.dive) { shake(3, 100); burst(e.x, e.y, 10, C.muck, 140, 5); } }
+      break;
+    }
+    case 'recover': e.t += dt; if (e.t >= e.move.recovery) { e.state = 'move'; e.move = null; releaseToken(e); } break;
+  }
+  e.x = clamp(e.x, 25, WORLD.w - 25); e.y = clamp(e.y, 25, WORLD.h - 25);
+}
+function startMove(e, id) {
+  const mv = moveFor(e, id); e.move = mv; e.state = 'tell'; e.t = 0;
+  blip(mv.tg === 'unparryable' ? 140 : mv.tg === 'fire' ? 260 : 900, 70, mv.tg === 'parryable' ? 'triangle' : 'sawtooth', 0.025);
+}
+function separate() {
+  const all = enemies.filter(e => !e.dead);
+  for (let i = 0; i < all.length; i++) {
+    const a = all[i];
+    for (let j = i + 1; j < all.length; j++) { const b = all[j]; const d = dist(a, b), m = a.r + b.r + 4; if (d < m && d > 0.01) { const push = (m - d) / 2, nx = (b.x - a.x) / d, ny = (b.y - a.y) / d; a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push; } }
+    if (!P.dead && !(a.def.flying && a.z > 10)) { const d = dist(a, P), m = a.r + P.r; if (d < m && d > 0.01 && !P.iframe) { const push = m - d, nx = (P.x - a.x) / d, ny = (P.y - a.y) / d; a.x -= nx * push * 0.5; a.y -= ny * push * 0.5; movePlayer(nx * push * 0.5, ny * push * 0.5); } }
+  }
+}
+
+// ===== Projectiles, props, misc =====
+function landJunk(p) { if (p.junk.dur > 0) { const np = spawnJunk(p.junk.id, p.x, p.y, p.junk.dur, { fromE: p.junk.fromE }); if (p.junk.id === 'ham') { np.bait = gt + 4000; txt(p.x, p.y - 20, 'free ham', '#e8857a', 13); } } else { burst(p.x, p.y, 10, '#b07a3f', 160, 4, 500, 'shard'); txt(p.x, p.y - 20, 'broke', C.paper, 12); } }
+function updProjs(dt) {
+  const s = dt / 1000;
+  for (let i = projs.length - 1; i >= 0; i--) {
+    const p = projs[i]; const step = Math.hypot(p.vx, p.vy) * s; p.x += p.vx * s; p.y += p.vy * s; p.life -= step; p.rot = (p.rot || 0) + s * 14;
+    let dead = p.life <= 0 || p.x < 0 || p.y < 0 || p.x > WORLD.w || p.y > WORLD.h;
+    if (p.type === 'fireball' && Math.random() < 0.6) parts.push({ x: p.x, y: p.y - (p.z || 0), vx: rnd(-20, 20), vy: rnd(-20, 20), life: 260, max: 260, col: p.owner === 'p' ? C.gold : C.fire, size: 5, kind: 'dot' });
+    if (!dead && p.owner === 'e' && !P.dead && dist(p, P) < p.r + P.r) {
+      const front = angDiff(P.face, Math.atan2(-p.vy, -p.vx));
+      if (parryWindow() && p.deflectable && front < PI * 0.6) {
+        const tgt = p.src && !p.src.dead ? p.src : enemies.find(e => !e.dead); const a = tgt ? angTo(P, tgt) : P.face, v = Math.hypot(p.vx, p.vy) * 1.6;
+        p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v; p.owner = 'p'; p.dmg *= D.core.parry.deflectDmgMult; p.kind = 'deflect'; p.poise = 25; p.life = 600;
+        hitstop = Math.max(hitstop, D.core.parry.hitstopMs); slowmo = D.core.parry.slowmo.ms; ring(P.x, P.y, 36, C.gold, 300, 5); txt(P.x, P.y - 50, 'RETURN TO SENDER', C.gold, 18, 1100); blip(1320, 140, 'triangle', 0.07); bark('parry', true);
+      } else if (blocking() && front < blockArc()) { blockHit({ dmg: p.dmg, poise: p.dmg }, p); burst(p.x, p.y, 10, C.fire, 140, 4); dead = true; }
+      else if (!P.iframe) { damagePlayer({ dmg: p.dmg, poise: p.poise, kind: p.kind }, p); burst(p.x, p.y, 12, C.fire, 160, 5); dead = true; }
+    }
+    if (!dead && p.owner === 'p') for (const e of enemies) {
+      if (e.dead || e.spawnT > 0 || p.hit.has(e) || dist(p, e) > p.r + e.r) continue;
+      p.hit.add(e); const r = hitEnemy(e, { dmg: p.dmg, poise: p.poise, kind: p.kind, fx: p.type === 'splinter' ? 'none' : 'heavy', proj: true, fromA: Math.atan2(-p.vy, -p.vx), guardDmg: 1 });
+      if (p.kind === 'deflect' && r === 'hit' && !e.dead) { stagger(e, 900, false); txt(e.x, e.y - 50, 'SELF-OWN', C.gold, 16); }
+      if (!p.pierce) { dead = true; break; }
+    }
+    if (dead) { if (p.type === 'junk') landJunk(p); projs.splice(i, 1); }
+  }
+}
+function updWorld(dt) {
+  const s = dt / 1000;
+  for (let i = timers.length - 1; i >= 0; i--) if (gt >= timers[i].t) { const f = timers[i].fn; timers.splice(i, 1); f(); }
+  mucks = mucks.filter(m => m.until > gt);
+  for (const p of props) if (p.id === 'live_chicken') { p.hop -= dt; if (p.hop <= 0) { p.hop = rnd(600, 1800); const a = rnd(0, TAU); p.vx = Math.cos(a) * 40; p.vy = Math.sin(a) * 40; } p.x = clamp(p.x + p.vx * s, 30, WORLD.w - 30); p.y = clamp(p.y + p.vy * s, 30, WORLD.h - 30); p.vx *= 0.96; p.vy *= 0.96; }
+  for (const c of chickens) { c.t -= dt; c.dir += rnd(-4, 4) * s; c.x += Math.cos(c.dir) * 190 * s; c.y += Math.sin(c.dir) * 190 * s; if (c.x < 40 || c.x > WORLD.w - 40) c.dir = PI - c.dir; if (c.y < 40 || c.y > WORLD.h - 40) c.dir = -c.dir; }
+  chickens = chickens.filter(c => c.t > 0);
+  for (const sp of spots) { // junk respawn: arena never runs dry
+    if (props.some(p => Math.hypot(p.x - sp.x, p.y - sp.y) < 40)) { sp.empty = 0; continue; }
+    sp.empty += dt; if (sp.empty > 6000 && props.length < 9) { sp.empty = 0; spawnJunk(pick(SPAWN_POOL), sp.x, sp.y); burst(sp.x, sp.y, 10, C.gold, 100, 3); }
+  }
+  if (ethics) { ethics.t += dt; if (ethics.t > 900 && !ethics.done) { ethics.done = true; bark('kill'); } if (ethics.t > 1500) ethics = null; }
+  if (!cleared && enemies.length && enemies.every(e => e.dead)) { cleared = true; banner = { s: 'Wave cleared! Press 5-9 for another', t: 2600 }; }
+  enemies = enemies.filter(e => !e.dead || e.dead < 700);
+}
+
+// ===== Waves =====
+const WAVES = { 5: ['Peasant Mob', ['peasant_mob', 'peasant_mob', 'peasant_mob', 'peasant_mob', 'peasant_mob']], 6: ['Bandit Duel', ['bandit']], 7: ['Muck Knight', ['muck_knight']], 8: ['Whelps', ['dragon_whelp', 'dragon_whelp']], 9: ['Mixed', ['peasant_mob', 'peasant_mob', 'peasant_mob', 'bandit', 'dragon_whelp']] };
+function spawnWave(n) {
+  const w = WAVES[n]; enemies = []; P.lock = null; projs = projs.filter(p => p.owner === 'p');
+  waveName = w[0]; waveKey = n; cleared = false; banner = { s: w[0], t: 1800 };
+  let torchGiven = false;
+  w[1].forEach((type, i) => {
+    let x, y, tries = 0; do { const a = rnd(0, TAU), r = rnd(260, 380); x = clamp(P.x + Math.cos(a) * r, 60, WORLD.w - 60); y = clamp(P.y + Math.sin(a) * r, 60, WORLD.h - 60); } while (dist({ x, y }, P) < 220 && ++tries < 20);
+    const torch = type === 'peasant_mob' && !torchGiven && (i === 3 || Math.random() < 0.25); if (torch) torchGiven = true;
+    const e = mkEnemy(type, x, y, { torch }); e.spawnT = 500 + i * 140; enemies.push(e); burst(x, y, 10, C.paper, 120, 4);
+  });
+}
+
+// ===== Camera =====
+function screenToWorld(sx, sy) { return { x: (sx - cw / 2) / zoom + camX, y: (sy - ch / 2) / zoom + camY }; }
+function updCamera(rdt) {
+  const vw = cw / zoom, vh = ch / zoom; let tx = P.x, ty = P.y;
+  if (P.lock && !P.lock.dead) { tx = (P.x * 2 + P.lock.x) / 3; ty = (P.y * 2 + P.lock.y) / 3; }
+  tx = vw >= WORLD.w ? WORLD.w / 2 : clamp(tx, vw / 2, WORLD.w - vw / 2); ty = vh >= WORLD.h ? WORLD.h / 2 : clamp(ty, vh / 2, WORLD.h - vh / 2);
+  const k = 1 - Math.pow(0.0005, rdt / 1000); camX += (tx - camX) * k; camY += (ty - camY) * k;
+}
+
+// ===== Rendering helpers =====
+function circ(x, y, r, fill, lw = 3) { ctx.beginPath(); ctx.arc(x, y, Math.max(0.1, r), 0, TAU); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (lw) { ctx.lineWidth = lw; ctx.strokeStyle = C.ink; ctx.stroke(); } }
+function ell(x, y, rx, ry, fill, lw = 3) { ctx.beginPath(); ctx.ellipse(x, y, Math.max(0.1, rx), Math.max(0.1, ry), 0, 0, TAU); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (lw) { ctx.lineWidth = lw; ctx.strokeStyle = C.ink; ctx.stroke(); } }
+function stick(x1, y1, x2, y2, w, col) { ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.strokeStyle = C.ink; ctx.lineWidth = w + 5; ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.stroke(); }
+function rrect(x, y, w, h, r, fill, lw = 3) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (lw) { ctx.lineWidth = lw; ctx.strokeStyle = C.ink; ctx.stroke(); } }
+function label(s, x, y, size, col, align = 'center', outline = true) { ctx.font = `900 ${size}px "Trebuchet MS","Arial Black",sans-serif`; ctx.textAlign = align; ctx.textBaseline = 'middle'; if (outline) { ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(3, size / 4); ctx.strokeStyle = C.ink; ctx.strokeText(s, x, y); } ctx.fillStyle = col; ctx.fillText(s, x, y); }
+function bubble(s, x, y) { ctx.font = '700 13px "Trebuchet MS",sans-serif'; const w = Math.min(260, ctx.measureText(s).width + 16); const lines = wrapText(s, 244); const h = lines.length * 15 + 10; rrect(x - w / 2, y - h, w, h, 8, C.paper, 3); ctx.beginPath(); ctx.moveTo(x - 6, y - 1); ctx.lineTo(x, y + 8); ctx.lineTo(x + 6, y - 1); ctx.fillStyle = C.paper; ctx.fill(); ctx.fillStyle = C.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; lines.forEach((l, i) => ctx.fillText(l, x, y - h + 12 + i * 15)); }
+function wrapText(s, w) { const out = []; let cur = ''; for (const word of s.split(' ')) { const t = cur ? cur + ' ' + word : word; if (ctx.measureText(t).width > w && cur) { out.push(cur); cur = word; } else cur = t; } out.push(cur); return out; }
+
+// Junk icons (local coords, drawn rotated)
+function drawJunkShape(id, sc = 1) {
+  ctx.save(); ctx.scale(sc, sc);
+  switch (id) {
+    case 'stool': for (let i = 0; i < 3; i++) { const a = i * TAU / 3; circ(Math.cos(a) * 12, Math.sin(a) * 12, 4, '#7a4f26'); } circ(0, 0, 12, '#c48a4a'); circ(0, 0, 6, null, 2); break;
+    case 'cabbage': circ(0, 0, 11, '#7bc950'); ctx.strokeStyle = '#3f8a2a'; ctx.lineWidth = 2; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(0, 0, 4 + i * 2.5, i, i + 2.4); ctx.stroke(); } break;
+    case 'live_chicken': ell(0, 0, 12, 9, '#ffffff'); circ(10, -4, 6, '#ffffff'); ctx.beginPath(); ctx.moveTo(15, -4); ctx.lineTo(21, -2); ctx.lineTo(15, 0); ctx.fillStyle = C.gold; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = C.ink; ctx.stroke(); circ(9, -10, 3, C.red, 2); circ(11, -5, 1.2, C.ink, 0); break;
+    case 'church_bell': ctx.beginPath(); ctx.moveTo(-6, -12); ctx.quadraticCurveTo(-8, 4, -14, 10); ctx.lineTo(14, 10); ctx.quadraticCurveTo(8, 4, 6, -12); ctx.closePath(); ctx.fillStyle = '#e8b13a'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = C.ink; ctx.stroke(); circ(0, 12, 3.5, '#8a6a20', 2); circ(0, -14, 3, '#8a6a20', 2); break;
+    case 'cartwheel': circ(0, 0, 16, '#a06a35'); circ(0, 0, 11, C.bog, 2); for (let i = 0; i < 6; i++) { const a = i * PI / 3; stick(0, 0, Math.cos(a) * 11, Math.sin(a) * 11, 2, '#a06a35'); } circ(0, 0, 4, '#6b4a2b', 2); break;
+    case 'ham': stick(8, 0, 20, 0, 3, '#fff4dc'); circ(21, -2, 3, '#fff4dc', 2); circ(21, 2, 3, '#fff4dc', 2); ell(-2, 0, 13, 10, '#d9706a'); ell(-4, -1, 7, 5, '#f2a39a', 0); break;
+    case 'torch': stick(-14, 0, 8, 0, 4, '#8a5a2b'); circ(11, 0, 7, C.fire); circ(13, 0, 3.5, C.gold, 0); break;
+    case 'pitchfork': stick(-22, 0, 12, 0, 3, '#a87a45'); stick(12, -6, 12, 6, 2, '#9aa0a6'); for (const dy of [-6, 0, 6]) stick(12, dy, 22, dy, 2, '#9aa0a6'); break;
+    case 'bandit_sword': stick(-14, 0, -4, 0, 4, '#6b4a2b'); stick(-4, -6, -4, 6, 3, C.gold); stick(-2, 0, 22, 0, 4, '#d8dde2'); break;
+    case 'knight_shield': ctx.beginPath(); ctx.moveTo(-11, -12); ctx.lineTo(11, -12); ctx.lineTo(11, 2); ctx.quadraticCurveTo(0, 16, -11, 2); ctx.closePath(); ctx.fillStyle = '#8a6a45'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = C.ink; ctx.stroke(); ell(0, -2, 5, 4, '#5a3e22', 0); break;
+  }
+  ctx.restore();
+}
+function drawCracks(frac) { if (frac <= 0) return; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.6; const n = Math.ceil(frac * 4); for (let i = 0; i < n; i++) { const a = i * 2.1 + 0.4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * 6, Math.sin(a) * 6); ctx.lineTo(Math.cos(a + 0.4) * 11, Math.sin(a + 0.4) * 11); ctx.stroke(); } }
+function drawJunkItem(id, dur, max, x, y, rot, sc = 1) {
+  if (dur === 1) { ctx.save(); ctx.globalAlpha = 0.5 + 0.3 * Math.sin(now / 90); circ(x, y, 22 * sc, C.gold, 0); ctx.restore(); }
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot); drawJunkShape(id, sc); drawCracks(1 - dur / max); ctx.restore();
+}
+
+// ===== Render =====
+let bgCanvas = null;
+function buildBg() {
+  bgCanvas = document.createElement('canvas'); bgCanvas.width = WORLD.w; bgCanvas.height = WORLD.h; const g = bgCanvas.getContext('2d');
+  g.fillStyle = C.bog; g.fillRect(0, 0, WORLD.w, WORLD.h);
+  const cols = ['#4f7036', '#678a45', '#56763a', '#6d6a3a'];
+  for (let i = 0; i < 160; i++) { g.fillStyle = pick(cols); g.globalAlpha = 0.5; g.beginPath(); g.ellipse(rnd(0, WORLD.w), rnd(0, WORLD.h), rnd(20, 90), rnd(12, 50), rnd(0, PI), 0, TAU); g.fill(); }
+  g.globalAlpha = 1; g.strokeStyle = '#3d5a28'; g.lineWidth = 2.5; g.lineCap = 'round';
+  for (let i = 0; i < 260; i++) { const x = rnd(0, WORLD.w), y = rnd(0, WORLD.h); for (let k = -1; k <= 1; k++) { g.beginPath(); g.moveTo(x + k * 3, y); g.lineTo(x + k * 5, y - rnd(5, 10)); g.stroke(); } }
+  for (let i = 0; i < 30; i++) { const x = rnd(0, WORLD.w), y = rnd(0, WORLD.h), r = rnd(5, 11); g.fillStyle = '#9a9384'; g.strokeStyle = C.ink; g.lineWidth = 3; g.beginPath(); g.ellipse(x, y, r, r * 0.7, 0, 0, TAU); g.fill(); g.stroke(); }
+  for (let i = 0; i < 14; i++) { const x = rnd(0, WORLD.w), y = rnd(0, WORLD.h); for (let k = 0; k < 7; k++) { const rx = x + rnd(-14, 14), ry = y + rnd(-6, 6); g.strokeStyle = C.ink; g.lineWidth = 5; g.beginPath(); g.moveTo(rx, ry); g.lineTo(rx + rnd(-4, 4), ry - rnd(18, 30)); g.stroke(); g.strokeStyle = '#c2b35a'; g.lineWidth = 2.5; g.stroke(); } }
+  g.fillStyle = 'rgba(27,20,38,0.35)'; g.fillRect(0, 0, WORLD.w, 18); g.fillRect(0, WORLD.h - 18, WORLD.w, 18); g.fillRect(0, 0, 18, WORLD.h); g.fillRect(WORLD.w - 18, 0, 18, WORLD.h);
+  for (let x = 10; x < WORLD.w; x += 46) for (const y of [10, WORLD.h - 10]) { g.fillStyle = '#7a5530'; g.strokeStyle = C.ink; g.lineWidth = 3; g.fillRect(x - 5, y - 8, 10, 16); g.strokeRect(x - 5, y - 8, 10, 16); }
+  for (let y = 10; y < WORLD.h; y += 46) for (const x of [10, WORLD.w - 10]) { g.fillStyle = '#7a5530'; g.strokeStyle = C.ink; g.lineWidth = 3; g.fillRect(x - 8, y - 5, 16, 10); g.strokeRect(x - 8, y - 5, 16, 10); }
+}
+function drawMuck() {
+  for (const m of mucks) { const fade = m.until === Infinity ? 1 : clamp((m.until - gt) / 1500, 0, 1); ctx.globalAlpha = fade; ell(m.x, m.y, m.rx + 4, m.ry + 3, C.muckD, 4); ell(m.x - 4, m.y - 3, m.rx * 0.85, m.ry * 0.8, C.muck, 0);
+    for (let i = 0; i < 3; i++) { const ph = (now / 1400 + i * 0.33 + m.x * 0.01) % 1; const bx = m.x + Math.cos(i * 2.3 + m.y) * m.rx * 0.5, by = m.y + Math.sin(i * 1.7 + m.x) * m.ry * 0.5; ctx.globalAlpha = fade * (1 - ph); circ(bx, by, 2 + ph * 5, null, 2); } ctx.globalAlpha = 1; }
+}
+function drawTelegraph(e) {
+  const mv = e.move; if (!mv || (e.state !== 'tell' && !(e.state === 'active' && mv.id === 'twocut'))) return;
+  const col = mv.tg === 'unparryable' ? C.unp : mv.tg === 'fire' ? C.fire : C.yel, k = e.state === 'tell' ? clamp(e.t / mv.tell, 0, 1) : 1;
+  const ey = e.y - e.z;
+  const h = mv.hits[0];
+  if (h && e.state === 'tell') { // danger zone preview
+    ctx.save(); ctx.globalAlpha = 0.12 + 0.18 * k; ctx.fillStyle = col; ctx.beginPath();
+    const reach = h.reach + (mv.travel || 0) + e.r * 0.5;
+    if (h.arc >= 360) ctx.arc(e.x, e.y, reach, 0, TAU); else { ctx.moveTo(e.x, e.y); ctx.arc(e.x, e.y, reach, e.face - h.arc * PI / 360, e.face + h.arc * PI / 360); ctx.closePath(); }
+    ctx.fill(); ctx.restore();
+  }
+  ctx.save(); const pulse = 0.5 + 0.5 * Math.sin(now / 50);
+  if (mv.tg === 'unparryable') { ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.beginPath(); for (let i = 0; i <= 16; i++) { const a = i / 16 * TAU, r = e.r + 8 + (i % 2 ? 6 : 0) + pulse * 3; ctx.lineTo(e.x + Math.cos(a) * r, ey + Math.sin(a) * r); } ctx.stroke(); }
+  else if (mv.tg === 'fire') { ctx.globalAlpha = 0.5 + 0.4 * pulse; circ(e.x + Math.cos(e.face) * e.r * 0.8, ey + Math.sin(e.face) * e.r * 0.8 - 2, 6 + 6 * k, col, 0); ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 3; circ(e.x, ey, e.r + 8 + pulse * 2, null, 0); ctx.stroke(); }
+  else { ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.globalAlpha = 0.6 + 0.4 * k; circ(e.x, ey, e.r + 7, null, 0); ctx.stroke(); }
+  ctx.restore();
+  // yellow glint at weapon tip late in tell (or before the brighter second cut)
+  const gap = mv.id === 'twocut' && e.state === 'active' && e.t > mv.hits[0].len && e.t < mv.hits[1].at;
+  if ((mv.tg === 'parryable' && k > 0.55 && e.state === 'tell') || gap) {
+    const gx = e.x + Math.cos(e.face) * (e.r + 16), gy = ey + Math.sin(e.face) * (e.r + 16), sz = gap ? 14 : 9 + 4 * pulse;
+    ctx.save(); ctx.translate(gx, gy); ctx.rotate(now / 200); ctx.fillStyle = C.yel; ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.beginPath();
+    for (let i = 0; i < 8; i++) { const r = i % 2 ? sz * 0.3 : sz; ctx.lineTo(Math.cos(i * PI / 4) * r, Math.sin(i * PI / 4) * r); } ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+}
+function enemyWeaponSwing(e) { // returns weapon angle offset (wind-up pulls back, active swings through)
+  const mv = e.move; if (!mv) return 0;
+  if (e.state === 'tell') return -0.9 * clamp(e.t / mv.tell, 0, 1) * (mv.id === 'poke' || mv.id === 'lunge' ? 0.2 : 1);
+  if (e.state === 'active') return -0.9 + 1.8 * clamp(e.t / Math.max(1, mv.active), 0, 1);
+  return 0.5;
+}
+function drawEnemy(e) {
+  const al = e.dead ? 1 - e.dead / 700 : e.spawnT > 0 ? 1 - e.spawnT / 650 : 1; if (al <= 0) return;
+  ctx.save(); ctx.globalAlpha = clamp(al, 0, 1);
+  const ey = e.y - e.z, f = e.face, sw = enemyWeaponSwing(e), stag = e.state === 'stagger';
+  ell(e.x, e.y + e.r * 0.6 + (e.z ? 0 : 0), e.r * (e.z > 4 ? 0.8 : 1.05), e.r * 0.45, 'rgba(27,20,38,0.35)', 0);
+  drawTelegraph(e);
+  const wob = stag ? Math.sin(now / 40) * 2 : 0, x = e.x + wob;
+  const hx = x + Math.cos(f + sw) * (e.r + 2), hy = ey + Math.sin(f + sw) * (e.r + 2);
+  const T = e.type;
+  if (T === 'peasant_mob') {
+    if (e.torch) { stick(hx, hy, hx + Math.cos(f + sw) * 20, hy + Math.sin(f + sw) * 20, 4, '#8a5a2b'); circ(hx + Math.cos(f + sw) * 24, hy + Math.sin(f + sw) * 24, 6 + Math.sin(now / 60) * 1.5, C.fire, 2); }
+    else { const ext = e.state === 'active' ? 18 : 0; const bx = x + Math.cos(f) * (-8 + ext), by = ey + Math.sin(f) * (-8 + ext); stick(bx, by, bx + Math.cos(f) * 42, by + Math.sin(f) * 42, 3, '#a87a45'); for (const o of [-0.18, 0, 0.18]) stick(bx + Math.cos(f) * 40, by + Math.sin(f) * 40, bx + Math.cos(f + o) * 50, by + Math.sin(f + o) * 50, 2, '#9aa0a6'); }
+    circ(x, ey, e.r, '#b07a48'); ell(x, ey - e.r * 0.55, e.r * 1.15, e.r * 0.45, '#e2c46a'); circ(x, ey - e.r * 0.75, e.r * 0.5, '#e2c46a', 2);
+  } else if (T === 'bandit') {
+    if (e.armed) stick(hx, hy, hx + Math.cos(f + sw) * 30, hy + Math.sin(f + sw) * 30, 4, '#d8dde2');
+    circ(x, ey, e.r, '#3f5e3a'); rrect(x - e.r * 0.9, ey - 5, e.r * 1.8, 7, 3, C.red, 2);
+  } else if (T === 'muck_knight') {
+    stick(hx, hy, hx + Math.cos(f + sw) * 32, hy + Math.sin(f + sw) * 32, 5, '#8c8f95'); circ(hx + Math.cos(f + sw) * 34, hy + Math.sin(f + sw) * 34, 6, '#6c6f75');
+    circ(x, ey, e.r, '#7d8470'); rrect(x - 9, ey - 5, 18, 5, 2, C.ink, 0);
+    if (shieldUp(e) || e.state === 'tell') { const sa = f, sx = x + Math.cos(sa) * (e.r + 3), sy = ey + Math.sin(sa) * (e.r + 3); ctx.save(); ctx.translate(sx, sy); ctx.rotate(sa); rrect(-5, -18, 10, 36, 5, '#8a6a45', 3); ell(0, 0, 3, 7, '#5a3e22', 0); ctx.restore(); }
+    for (let i = 0; i < 3; i++) rrect(x - 16 + i * 11, ey - e.r - 30, 9, 6, 2, i < e.guard ? C.gold : '#4a4060', 2);
+  } else if (T === 'dragon_whelp') {
+    const flap = Math.sin(now / (e.z > 10 ? 60 : 200)) * 0.5;
+    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(x, ey); ctx.lineTo(x + Math.cos(f + sd * (1.7 + flap)) * 26, ey + Math.sin(f + sd * (1.7 + flap)) * 26 - 6); ctx.lineTo(x + Math.cos(f + sd * 2.6) * 18, ey + Math.sin(f + sd * 2.6) * 18); ctx.closePath(); ctx.fillStyle = '#e8834a'; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = C.ink; ctx.stroke(); }
+    stick(x, ey, x - Math.cos(f) * 22, ey - Math.sin(f) * 22, 4, '#c94f2c');
+    circ(x, ey, e.r, '#d9542b'); circ(x + Math.cos(f) * 10, ey + Math.sin(f) * 10, 8, '#d9542b');
+    const puff = e.state === 'tell' && e.move && e.move.spit ? 3 * clamp(e.t / e.move.tell, 0, 1) : 0;
+    if (puff) for (const sd of [-1, 1]) circ(x + Math.cos(f) * 10 + Math.cos(f + sd * PI / 2) * 6, ey + Math.sin(f) * 10 + Math.sin(f + sd * PI / 2) * 6, 2 + puff, '#ffb46a', 2);
+  }
+  // face (always upright, cartoon)
+  const fx = x + Math.cos(f) * e.r * 0.25, fy = ey + Math.sin(f) * e.r * 0.15;
+  if (T !== 'dragon_whelp' && T !== 'muck_knight') { circ(fx - 4, fy - 2, 2.3, C.ink, 0); circ(fx + 4, fy - 2, 2.3, C.ink, 0); stick(fx - 7, fy - 7, fx - 2, fy - 5, 1, C.ink); stick(fx + 7, fy - 7, fx + 2, fy - 5, 1, C.ink); }
+  else if (T === 'dragon_whelp') { const hx2 = x + Math.cos(f) * 12, hy2 = ey + Math.sin(f) * 10; circ(hx2 - 3, hy2 - 3, 2, '#fff4dc', 1); circ(hx2 + 3, hy2 - 3, 2, '#fff4dc', 1); }
+  if (e.flash > 0) { ctx.globalAlpha = 0.75 * al; circ(x, ey, e.r + 1, '#ffffff', 0); ctx.globalAlpha = al; }
+  if (e.burn > 0 && Math.random() < 0.3) parts.push({ x: x + rnd(-8, 8), y: ey, vx: 0, vy: -50, life: 300, max: 300, col: C.fire, size: 4, kind: 'dot' });
+  if (!e.dead && e.hp < e.maxHp) { rrect(x - 18, ey - e.r - 14, 36, 6, 3, '#2a2140', 2); ctx.fillStyle = C.red; ctx.fillRect(x - 17, ey - e.r - 13, 34 * Math.max(0, e.hp / e.maxHp), 4); }
+  if (e.riposte > 0) { const yy = ey - e.r - 26 + Math.sin(now / 80) * 2; ctx.save(); ctx.translate(x, yy); ctx.rotate(PI / 4); rrect(-7, -7, 14, 14, 2, C.gold, 3); ctx.restore(); label('RIPOSTE', x, yy - 16, 11, C.gold); }
+  if (stag && e.riposte <= 0) for (let i = 0; i < 3; i++) { const a = now / 200 + i * TAU / 3; circ(x + Math.cos(a) * 12, ey - e.r - 6 + Math.sin(a) * 4, 2.5, C.gold, 1); }
+  if (e.flustered > 0 && !e.armed) label('flustered', x, ey + e.r + 12, 10, C.paper);
+  if (e.confused > 0) label('?', x, ey - e.r - 18, 16, '#8fd16a');
+  if (e.bubble) bubble(e.bubble.s, x, ey - e.r - 22);
+  ctx.restore();
+}
+function drawHugh() {
+  if (P.dead && Math.floor(P.t / 120) % 2) return;
+  const x = P.x, y = P.y, f = P.face; let squash = 1;
+  ell(x, y + 10, 15, 6, 'rgba(27,20,38,0.35)', 0);
+  if (P.state === 'roll') { squash = 0.75; ctx.save(); ctx.globalAlpha = 0.35; circ(x - Math.cos(P.rollDir) * 14, y - Math.sin(P.rollDir) * 14, 12, C.teal, 0); ctx.restore(); }
+  if (P.iframe) { ctx.save(); ctx.globalAlpha = 0.5; circ(x, y, 19, null, 0); ctx.strokeStyle = C.teal; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.restore(); }
+  // hands + held item
+  let sw = 0, reach = 16;
+  if (P.state === 'attack') { const A = P.atk, sp = A.sp; if (A.t < sp.startup) sw = -1.1 * (A.t / sp.startup); else if (A.t < sp.startup + sp.active) { sw = -1.1 + 2.2 * ((A.t - sp.startup) / sp.active); reach = 22; } else sw = 1.1; if (A.kind === 'light' && P.chain % 2) sw = -sw; }
+  if (P.state === 'charge') sw = -1.4 - Math.sin(now / 40) * 0.05 * Math.min(1, P.chargeT / 900);
+  const body = P.mud > 0 ? '#8a6038' : P.glazed > 0 ? '#c8693a' : '#f2f5f7';
+  const ha = f + sw, hx = x + Math.cos(ha) * reach, hy = y + Math.sin(ha) * reach;
+  const ox = x + Math.cos(f - 1.3) * 15, oy = y + Math.sin(f - 1.3) * 15;
+  if (P.state === 'block' || P.state === 'parry') { const bx = x + Math.cos(f) * 17, by = y + Math.sin(f) * 17; ctx.save(); ctx.strokeStyle = P.state === 'parry' && parryWindow() ? C.gold : C.paper; ctx.lineWidth = 4; ctx.globalAlpha = 0.9; ctx.beginPath(); ctx.arc(x, y, 24, f - blockArc(), f + blockArc()); ctx.stroke(); ctx.restore(); circ(bx + Math.cos(f + 1.2) * 6, by + Math.sin(f + 1.2) * 6, 5.5, body); circ(bx + Math.cos(f - 1.2) * 6, by + Math.sin(f - 1.2) * 6, 5.5, body); }
+  ctx.save(); ctx.translate(x, y); ctx.scale(2 - squash, squash); circ(0, 0, 14, body); ctx.fillStyle = P.mud > 0 ? '#6b4a2b' : C.teal; ctx.fillRect(-13, 4, 26, 4); ctx.restore();
+  if (P.state !== 'block' && P.state !== 'parry') {
+    circ(ox, oy, 5.5, body);
+    if (P.junk) drawJunkItem(P.junk.id, P.junk.dur, P.junk.max, hx + Math.cos(ha) * 8, hy + Math.sin(ha) * 8, ha, 0.9);
+    else if (P.weapon === 'club') { stick(hx, hy, hx + Math.cos(ha) * 30, hy + Math.sin(ha) * 30, 6, '#9a6a38'); circ(hx + Math.cos(ha) * 31, hy + Math.sin(ha) * 31, 6, '#9a6a38'); }
+    if (P.state === 'heal') { stick(hx, hy, hx + 6, hy - 10, 5, '#5a5a66'); }
+    circ(hx, hy, 5.5, body);
+  }
+  // visor with emoticon eyes
+  rrect(x - 11, y - 11, 22, 12, 6, C.ink, 2); const eyes = P.ouch > 0 || P.state === 'stun' || P.dead ? '>_<' : P.mud > 0 ? '-_-' : '^_^';
+  ctx.font = '900 9px "Trebuchet MS",monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = P.burn > 0 ? C.fire : C.teal; ctx.fillText(eyes, x, y - 5);
+  stick(x + 6, y - 13, x + 9, y - 20, 1.5, C.ink); circ(x + 9, y - 21, 2.5, C.teal, 1.5);
+  if (P.flash > 0) { ctx.save(); ctx.globalAlpha = 0.6; circ(x, y, 15, C.red, 0); ctx.restore(); }
+  if (P.burn > 0 && Math.random() < 0.4) parts.push({ x: x + rnd(-8, 8), y: y - 4, vx: 0, vy: -60, life: 300, max: 300, col: C.fire, size: 4, kind: 'dot' });
+  if (P.state === 'charge') { const k = Math.min(1, P.chargeT / D.core.chargeHeavy.chargeMaxMs); ctx.save(); ctx.strokeStyle = k >= 1 ? C.gold : C.paper; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, 26, -PI / 2, -PI / 2 + TAU * k); ctx.stroke(); ctx.restore(); }
+  if (P.state === 'attack' && P.atk.t >= P.atk.sp.startup && P.atk.t < P.atk.sp.startup + P.atk.sp.active) { // swing trail
+    const A = P.atk, arc = (A.sp.arc || 90) * PI / 360; ctx.save(); ctx.globalAlpha = 0.5; ctx.strokeStyle = A.snapping ? C.gold : C.paper; ctx.lineWidth = A.kind === 'heavy' ? 10 : 6; ctx.beginPath(); ctx.arc(x, y, A.sp.reach * 0.85, A.face - arc, A.face + arc); ctx.stroke(); ctx.restore(); }
+  if (P.bubble) bubble(P.bubble.s, x, y - 30);
+}
+function drawProp(p) { const bob = p.id === 'live_chicken' ? Math.abs(Math.sin(now / 120)) * 3 : 0; ell(p.x, p.y + 10, 14, 5, 'rgba(27,20,38,0.3)', 0); drawJunkItem(p.id, p.dur, p.max, p.x, p.y - bob, p.id === 'live_chicken' ? Math.atan2(p.vy, p.vx) : p.rot); }
+function render() {
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.fillStyle = C.ink; ctx.fillRect(0, 0, cw, ch);
+  let sx = 0, sy = 0; if (shakeT > 0) { const k = shakeA * (shakeT / shakeD); sx = rnd(-k, k); sy = rnd(-k, k); }
+  ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * (cw / 2 - camX * zoom + sx), dpr * (ch / 2 - camY * zoom + sy));
+  ctx.drawImage(bgCanvas, 0, 0); drawMuck();
+  for (const sp of spots) if (sp.empty > 3500) { ctx.save(); ctx.globalAlpha = 0.3 + 0.2 * Math.sin(now / 100); circ(sp.x, sp.y, 10 + (sp.empty - 3500) / 250, null, 0); ctx.strokeStyle = C.gold; ctx.setLineDash([3, 4]); ctx.lineWidth = 2; ctx.stroke(); ctx.restore(); }
+  for (const p of props) drawProp(p);
+  const near = !P.dead && P.state !== 'roll' ? nearestProp(P.x, P.y, 48) : null;
+  if (near) label('F', near.x, near.y - 26, 13, C.gold);
+  for (const c of chickens) { ctx.save(); ctx.translate(c.x, c.y - Math.abs(Math.sin(now / 60)) * 5); ctx.rotate(c.dir); drawJunkShape('live_chicken', 0.9); ctx.restore(); }
+  const ents = [...enemies, { isP: 1, y: P.y }].sort((a, b) => a.y - b.y);
+  for (const e of ents) e.isP ? drawHugh() : drawEnemy(e);
+  for (const p of projs) {
+    if (p.type === 'fireball') { const y = p.y - (p.owner === 'e' ? (p.z || 0) * 0.5 : 0); circ(p.x, y, p.r + 2, p.owner === 'p' ? C.gold : C.fire); circ(p.x, y, p.r * 0.5, '#fff1a8', 0); }
+    else if (p.type === 'splinter') stick(p.x, p.y, p.x - p.vx * 0.02, p.y - p.vy * 0.02, 3, '#c48a4a');
+    else if (p.type === 'wheel') { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot); drawJunkShape('cartwheel'); ctx.restore(); }
+    else if (p.junk) drawJunkItem(p.junk.id, Math.max(1, p.junk.dur), D.junk[p.junk.id].dur, p.x, p.y - 8, p.rot, 0.9);
+  }
+  for (const q of parts) {
+    const a = clamp(q.life / q.max, 0, 1); ctx.globalAlpha = a;
+    if (q.kind === 'ring') { ctx.strokeStyle = q.col; ctx.lineWidth = q.w * a + 1; ctx.beginPath(); ctx.arc(q.x, q.y, q.size * (1.15 - a * 0.85), 0, TAU); ctx.stroke(); }
+    else if (q.kind === 'shard') { ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot); ctx.fillStyle = q.col; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(-q.size, -q.size * 0.4); ctx.lineTo(q.size, 0); ctx.lineTo(-q.size * 0.4, q.size * 0.6); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore(); }
+    else { ctx.fillStyle = q.col; ctx.beginPath(); ctx.arc(q.x, q.y, q.size * (0.4 + 0.6 * a), 0, TAU); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+  for (const t of texts) { ctx.globalAlpha = clamp(t.life / t.max * 2, 0, 1); const pop = 1 + Math.max(0, (t.life - t.max + 120) / 120) * 0.4; label(t.s, t.x, t.y, t.size * pop, t.col); }
+  ctx.globalAlpha = 1;
+  if (P.lock && !P.lock.dead) { const e = P.lock, ey = e.y - e.z, r = e.r + 12, a = now / 400; ctx.strokeStyle = C.red; ctx.lineWidth = 3; for (let i = 0; i < 4; i++) { const b = a + i * PI / 2; ctx.beginPath(); ctx.arc(e.x, ey, r, b, b + 0.6); ctx.stroke(); } }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (P.blind > 0) { const k = clamp(P.blind / 400, 0, 1), g = ctx.createRadialGradient(cw / 2, ch / 2, Math.min(cw, ch) * 0.12, cw / 2, ch / 2, Math.max(cw, ch) * 0.6); g.addColorStop(0, 'rgba(76,50,28,0)'); g.addColorStop(1, `rgba(76,50,28,${0.95 * k})`); ctx.fillStyle = g; ctx.fillRect(0, 0, cw, ch); }
+  if (slowmo > 0) { ctx.fillStyle = 'rgba(255,197,61,0.08)'; ctx.fillRect(0, 0, cw, ch); }
+  drawHUD();
+}
+function bar(x, y, w, h, frac, col, back = '#1b1426') { rrect(x, y, w, h, h / 2, back, 3); if (frac > 0) { ctx.save(); ctx.beginPath(); ctx.roundRect(x + 2, y + 2, w - 4, h - 4, (h - 4) / 2); ctx.clip(); ctx.fillStyle = col; ctx.fillRect(x + 2, y + 2, (w - 4) * clamp(frac, 0, 1), h - 4); ctx.restore(); } }
+function drawHUD() {
+  const pl = D.player;
+  rrect(10, 10, 300, 134, 12, C.ui, 3);
+  label('HUGH', 22, 26, 14, C.teal, 'left', false); label(Math.ceil(P.hp) + ' / ' + pl.maxHp, 296, 26, 12, C.paper, 'right', false);
+  bar(20, 36, 280, 16, P.hp / pl.maxHp, C.red);
+  bar(20, 56, 280, 12, P.st / pl.maxStamina, P.lowBatt ? (Math.floor(now / 150) % 2 ? C.red : C.gold) : C.teal);
+  label('BATTERY', 296, 76, 9, '#a99fc4', 'right', false);
+  for (let i = 0; i < pl.oilCans.count; i++) { const x = 24 + i * 22, y = 78, full = i < P.cans; rrect(x, y, 14, 16, 3, full ? '#5a5a66' : '#2a2140', 2); circ(x + 7, y - 2, 3, full ? C.gold : '#4a4060', 2); }
+  label('Q oil', 24 + pl.oilCans.count * 22 + 4, 86, 10, '#a99fc4', 'left', false);
+  const wn = P.junk ? D.junk[P.junk.id].name : D.weapons[P.weapon].name;
+  label(wn, 22, 108, 13, P.junk ? C.gold : C.paper, 'left', false);
+  if (P.junk) { for (let i = 0; i < P.junk.max; i++) rrect(22 + i * 13, 118, 10, 10, 2, i < P.junk.dur ? (P.junk.dur === 1 ? C.gold : C.paper) : '#4a4060', 2); if (P.junk.dur === 1) label('SNAP READY', 30 + P.junk.max * 13, 123, 11, C.gold, 'left'); }
+  else label('1 fists  2 club  (grab junk with F or roll through it)', 22, 124, 10, '#a99fc4', 'left', false);
+  let cx = 14; const chip = (s, col) => { ctx.font = '900 11px "Trebuchet MS",sans-serif'; const w = ctx.measureText(s).width + 14; rrect(cx, 150, w, 20, 8, col, 3); label(s, cx + w / 2, 160, 11, C.ink, 'center', false); cx += w + 6; };
+  if (P.mud > 0) chip(`MUD COAT ${(P.mud / 1000).toFixed(0)}s  ${D.status.mudCoat.lostOnHits - P.mudHits} hits`, '#c9a26b');
+  if (P.glazed > 0) chip(`GLAZED ${(P.glazed / 1000).toFixed(0)}s`, '#e07a3c');
+  if (P.burn > 0) chip('BURNING: roll x2 or muck', C.fire);
+  if (P.lock) chip('LOCKED', C.red);
+  // wave / enemy count
+  const alive = enemies.filter(e => !e.dead).length;
+  label(`${waveName}  ·  ${alive} left`, cw - 14, 64, 16, C.paper, 'right');
+  if (banner) { banner.t -= 16; const a = clamp(banner.t / 400, 0, 1); ctx.globalAlpha = a; label(banner.s, cw / 2, ch * 0.28, 34, C.gold); ctx.globalAlpha = 1; if (banner.t <= 0) banner = null; }
+  if (ethics) { const a = clamp(Math.min(ethics.t / 120, (1500 - ethics.t) / 200), 0, 1); ctx.globalAlpha = a; rrect(cw / 2 - 130, 12, 260, 40, 8, C.paper, 3); label('ETHICS SUBROUTINE: Are you sure?', cw / 2, 26, 12, C.ink, 'center', false); label(ethics.t > 900 ? '[ Snoozed ]' : '[ Snooze ]  ' + Math.max(0, 0.9 - ethics.t / 1000).toFixed(1) + 's', cw / 2, 42, 11, C.red, 'center', false); ctx.globalAlpha = 1; }
+  // controls legend
+  const L = ['WASD move · Shift sprint · Mouse aim', 'LMB light (x3 chain) · hold LMB / K heavy (charge)', 'Space+dir roll (i-frames) · Space alone backstep', 'RMB / L: tap = Polite Decline (parry), hold = block', 'Light on gold-diamond foe = riposte · Tab lock · E/wheel switch', 'F pick up · roll through junk = Roll-Grab · X yeet', 'Q oil can · 1 fists · 2 club · 5-9 waves · R reset'];
+  const lw = 372, lh = L.length * 15 + 14; rrect(10, ch - lh - 10, lw, lh, 10, 'rgba(42,33,64,0.88)', 3);
+  ctx.font = '700 11.5px "Trebuchet MS",sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = C.paper; L.forEach((l, i) => ctx.fillText(l, 20, ch - lh + 3 + i * 15));
+  const tl = [['parry it', C.yel], ['roll it', C.unp], ['fire: roll/mud', C.fire]]; let tx = cw - 10;
+  for (let i = tl.length - 1; i >= 0; i--) { ctx.font = '900 11px "Trebuchet MS",sans-serif'; const w = ctx.measureText(tl[i][0]).width + 16; tx -= w; rrect(tx, ch - 32, w, 22, 8, tl[i][1], 3); label(tl[i][0], tx + w / 2, ch - 21, 11, C.ink, 'center', false); tx -= 6; }
+  if (P.dead) label('Rebooting...', cw / 2, ch / 2, 30, C.teal);
+}
+
+// ===== Loop =====
+let last = performance.now();
+function frame(ts) {
+  const rdt = Math.min(50, ts - last); last = ts; now = ts;
+  processInput();
+  for (const q of parts) { q.x += q.vx * rdt / 1000; q.y += q.vy * rdt / 1000; q.vx *= 0.93; q.vy *= 0.93; q.life -= rdt; if (q.rot != null && q.vr) q.rot += q.vr * rdt / 1000; }
+  parts = parts.filter(q => q.life > 0); if (parts.length > 600) parts.splice(0, parts.length - 600);
+  for (const t of texts) { t.y += t.vy * rdt / 1000; t.life -= rdt; } texts = texts.filter(t => t.life > 0);
+  if (shakeT > 0) shakeT = Math.max(0, shakeT - rdt);
+  if (hitstop > 0) hitstop -= rdt;
+  else {
+    let dt = rdt; if (slowmo > 0) { dt *= D.core.parry.slowmo.scale; slowmo -= rdt; }
+    gt += dt; updPlayer(dt); for (const e of enemies) updEnemy(e, dt); separate(); updProjs(dt); updWorld(dt);
+  }
+  updCamera(rdt); render();
+  requestAnimationFrame(frame);
+}
+// wave buttons
+const wb = document.getElementById('waves');
+for (const k of [5, 6, 7, 8, 9]) { const b = document.createElement('button'); b.tabIndex = -1; b.innerHTML = `<b>${k}</b>${WAVES[k][0]}`; b.onclick = () => { spawnWave(k); b.blur(); }; wb.appendChild(b); }
+const rb = document.createElement('button'); rb.tabIndex = -1; rb.innerHTML = '<b>R</b>Reset'; rb.onclick = () => { resetAll(); rb.blur(); }; wb.appendChild(rb);
+P = newPlayer(); buildBg(); resetAll(); requestAnimationFrame(frame);
+</script>
+</body></html>
