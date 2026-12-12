@@ -32,7 +32,7 @@
 // Run `node js/econ/sim.mjs` for the numbers.
 // ============================================================================================================
 export const AGE_MULT = [0, 1, 2, 3, 4, 5, 6].map(a => Math.round(Math.pow(2.5, a) * 100) / 100);
-export const PASSIVE_SECONDS_PER_YEAR = 45;
+export const PASSIVE_SECONDS_PER_YEAR = 300; // retuned for long full-content runs (~25h fits before 2300)
 export const DEATH_YEARS = 3;
 // Per-age multiplier on tech gold costs (on top of AGE_MULT): early ages are cheaper so the first hour flows,
 // later ages lean on bigger incomes (lair buildings, protection, research discounts).

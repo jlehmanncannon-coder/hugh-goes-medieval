@@ -110,4 +110,4 @@ World builder places a `boss_gate` prop at the `boss_gate` anchor of each age re
 Each age's capstone tech (econ) requires the flag `boss_<bossId>` (set automatically when the boss dies) and the flag `story_age<N>_ready` (story sets it when that age's main quest reaches its end), plus resources. Researching the capstone calls `G.advanceAge()`. Story reacts to `age:advanced` with a cutscene and starts the next age's first main mission.
 
 ## Calendar (decided)
-`G.state.year` starts at 1066. It advances by each researched tech's `years`, plus 1 year per 45 s of play, plus 3 years per death (econ module, `js/econ/systems.js`). The score is the year when the Overmind falls; the Swarm ETA is 2300; there is no hard fail.
+`G.state.year` starts at 1066. It advances by each researched tech's `years`, plus 1 year per 5 min of play, plus 3 years per death (econ module, `js/econ/systems.js`). The score is the year when the Overmind falls; the Swarm ETA is 2300; there is no hard fail.
