@@ -1,0 +1,1604 @@
+{
+ "_meta": {
+  "age": 0,
+  "ageId": "muck",
+  "doc": "design/combat/01-dark-ages.md",
+  "units": "time ms, distance px (1 tile = 40px), speed px/s, angles degrees, dmg hp, poise points, stamina points",
+  "frameNote": "startup + active + recovery = total. Hitboxes exist only during active. 'dodgeCancel' = ms into recovery after which a dodge input cancels the rest. 'chainAt' = ms into recovery when the next chain input is accepted (buffer 250ms)."
+ },
+ "player": {
+  "maxHp": 100,
+  "maxStamina": 100,
+  "staminaRegen": 52,
+  "staminaRegenDelay": 450,
+  "staminaRegenBlocking": 18,
+  "lowBatteryDelay": 900,
+  "maxPoise": 25,
+  "poiseRegen": 20,
+  "poiseRegenDelay": 1200,
+  "walkSpeed": 175,
+  "sprintSpeed": 255,
+  "sprintStaminaPerSec": 14,
+  "lockOnRange": 420,
+  "lockOnBreakRange": 560,
+  "inputBufferMs": 250,
+  "oilCans": {
+   "count": 3,
+   "heal": 45,
+   "startup": 650,
+   "healOver": 400,
+   "recovery": 250,
+   "moveMult": 0.4,
+   "interruptible": true,
+   "refundIfHitDuringStartup": false
+  },
+  "hitstunMs": 280,
+  "knockdownMs": 900,
+  "knockdownIframes": [
+   0,
+   1100
+  ],
+  "getUpRollAllowedAt": 500
+ },
+ "core": {
+  "dodgeRoll": {
+   "startup": 40,
+   "iframes": [
+    40,
+    320
+   ],
+   "active": 300,
+   "recovery": 140,
+   "distance": 150,
+   "stamina": 18,
+   "attackCancelAt": 220,
+   "rollAttackWindow": 200
+  },
+  "backstep": {
+   "startup": 0,
+   "iframes": [
+    0,
+    180
+   ],
+   "active": 220,
+   "recovery": 120,
+   "distance": 70,
+   "stamina": 10
+  },
+  "block": {
+   "raise": 90,
+   "frontArc": 150,
+   "staminaPerPoise": 0.9,
+   "chipMult": 0,
+   "guardBreakStaggerMs": 1100,
+   "walkMult": 0.55
+  },
+  "parry": {
+   "name": "Polite Decline",
+   "startup": 30,
+   "window": 160,
+   "whiffRecovery": 380,
+   "stamina": 6,
+   "successStamina": 0,
+   "riposteOpenMs": 1300,
+   "bossRiposteOpenMs": 1100,
+   "slowmo": {
+    "scale": 0.35,
+    "ms": 160
+   },
+   "hitstopMs": 90,
+   "deflectsProjectiles": true,
+   "deflectDmgMult": 1.5
+  },
+  "riposte": {
+   "name": "Customer Service Escalation",
+   "startup": 220,
+   "active": 120,
+   "recovery": 520,
+   "iframesWhole": true,
+   "dmgMultDefault": 2.5,
+   "range": 60,
+   "stamina": 0
+  },
+  "rollAttack": {
+   "startup": 160,
+   "active": 90,
+   "recovery": 330,
+   "dmgMult": 0.9,
+   "poiseMult": 0.8,
+   "staminaMult": 1
+  },
+  "sprintAttack": {
+   "startup": 220,
+   "active": 110,
+   "recovery": 420,
+   "dmgMult": 1.25,
+   "poiseMult": 1.3,
+   "lunge": 70,
+   "staminaMult": 1.2
+  },
+  "backstab": {
+   "arcBehind": 90,
+   "dmgMult": 2,
+   "auto": "light within 50px of an unaware or staggered enemy's back"
+  },
+  "chargeHeavy": {
+   "chargeMaxMs": 900,
+   "dmgMultAtMax": 1.6,
+   "poiseMultAtMax": 1.8,
+   "hyperArmorFrom": 200
+  }
+ },
+ "feel": {
+  "hitstop": {
+   "light": 45,
+   "heavy": 75,
+   "snap": 120,
+   "riposte": 120,
+   "parry": 90,
+   "playerHurt": 60,
+   "bossPhase": 300,
+   "kill": 60
+  },
+  "shake": {
+   "light": [
+    2,
+    80
+   ],
+   "heavy": [
+    5,
+    150
+   ],
+   "snap": [
+    9,
+    220
+   ],
+   "riposte": [
+    10,
+    300
+   ],
+   "playerHurt": [
+    6,
+    180
+   ],
+   "bossStomp": [
+    12,
+    350
+   ],
+   "_format": "[amplitude px, duration ms]"
+  },
+  "telegraphColors": {
+   "parryable": "#ffec5c",
+   "unparryable": "#e0364c",
+   "grab": "#e0364c",
+   "fire": "#ff8a1f"
+  },
+  "telegraphRules": "Yellow glint = parry it. Red pulse = dodge it (unparryable or grab). Orange belly/mouth glow = fire incoming. Every tell also has a sound cue and a silhouette change so colour is never the only signal."
+ },
+ "weapons": {
+  "fists": {
+   "name": "Fists (Factory Standard)",
+   "type": "melee",
+   "class": "fast",
+   "desc": "Two industrial-grade hands. Warranty void if used for punching. Used for punching.",
+   "light": [
+    {
+     "startup": 110,
+     "active": 60,
+     "recovery": 170,
+     "dmg": 7,
+     "poise": 6,
+     "stamina": 7,
+     "reach": 38,
+     "arc": 70,
+     "chainAt": 60,
+     "dodgeCancel": 60
+    },
+    {
+     "startup": 110,
+     "active": 60,
+     "recovery": 170,
+     "dmg": 7,
+     "poise": 6,
+     "stamina": 7,
+     "reach": 38,
+     "arc": 70,
+     "chainAt": 60,
+     "dodgeCancel": 60
+    },
+    {
+     "startup": 170,
+     "active": 80,
+     "recovery": 320,
+     "dmg": 13,
+     "poise": 14,
+     "stamina": 11,
+     "reach": 42,
+     "arc": 80,
+     "lunge": 20,
+     "dodgeCancel": 160
+    }
+   ],
+   "heavy": {
+    "name": "Uppercut of Concern",
+    "startup": 360,
+    "active": 80,
+    "recovery": 420,
+    "dmg": 20,
+    "poise": 30,
+    "stamina": 22,
+    "reach": 40,
+    "arc": 60,
+    "lunge": 30,
+    "dodgeCancel": 240
+   }
+  },
+  "club": {
+   "name": "Club",
+   "type": "melee",
+   "class": "medium-blunt",
+   "desc": "A stick that has made some choices. Blunt damage. Good on shields.",
+   "light": [
+    {
+     "startup": 240,
+     "active": 90,
+     "recovery": 300,
+     "dmg": 15,
+     "poise": 14,
+     "stamina": 13,
+     "reach": 52,
+     "arc": 110,
+     "chainAt": 120,
+     "dodgeCancel": 140
+    },
+    {
+     "startup": 260,
+     "active": 100,
+     "recovery": 380,
+     "dmg": 19,
+     "poise": 20,
+     "stamina": 15,
+     "reach": 54,
+     "arc": 120,
+     "dodgeCancel": 200
+    }
+   ],
+   "heavy": {
+    "name": "Bonk Prime",
+    "startup": 500,
+    "active": 100,
+    "recovery": 580,
+    "dmg": 34,
+    "poise": 48,
+    "stamina": 30,
+    "reach": 56,
+    "arc": 70,
+    "lunge": 25,
+    "guardDmg": 2,
+    "dodgeCancel": 320
+   },
+   "kind": "blunt"
+  },
+  "rusty_sword": {
+   "name": "Rusty Sword",
+   "type": "melee",
+   "class": "medium-slash",
+   "desc": "Pre-owned. Mostly oxide. Inflicts Tetanus, which is a feature now.",
+   "light": [
+    {
+     "startup": 170,
+     "active": 80,
+     "recovery": 220,
+     "dmg": 12,
+     "poise": 8,
+     "stamina": 11,
+     "reach": 56,
+     "arc": 120,
+     "chainAt": 90,
+     "dodgeCancel": 100
+    },
+    {
+     "startup": 160,
+     "active": 80,
+     "recovery": 220,
+     "dmg": 12,
+     "poise": 8,
+     "stamina": 11,
+     "reach": 56,
+     "arc": 120,
+     "chainAt": 90,
+     "dodgeCancel": 100
+    },
+    {
+     "startup": 230,
+     "active": 100,
+     "recovery": 380,
+     "dmg": 18,
+     "poise": 16,
+     "stamina": 15,
+     "reach": 62,
+     "arc": 40,
+     "lunge": 45,
+     "shape": "thrust",
+     "dodgeCancel": 220
+    }
+   ],
+   "heavy": {
+    "name": "Disclaimer Slash",
+    "startup": 440,
+    "active": 120,
+    "recovery": 520,
+    "dmg": 30,
+    "poise": 32,
+    "stamina": 27,
+    "reach": 64,
+    "arc": 200,
+    "dodgeCancel": 300
+   },
+   "kind": "slash",
+   "status": {
+    "id": "tetanus",
+    "chance": 0.2,
+    "ms": 4000,
+    "enemyAttackSpeedMult": 0.85,
+    "note": "Enemy wind-ups play 15% slower: visibly stiff jaw and arms."
+   }
+  },
+  "sling": {
+   "name": "Sling",
+   "type": "ranged",
+   "class": "charge",
+   "desc": "Rock delivery system. Next-day delivery not available. Same-second delivery is.",
+   "ammo": {
+    "id": "pebble",
+    "reserveMax": 30,
+    "pickupFromGround": true,
+    "pebblesPerPile": 5
+   },
+   "revMs": 330,
+   "maxRevs": 3,
+   "moveMultWhileSpinning": 0.7,
+   "stamina": 9,
+   "byRevs": [
+    {
+     "dmg": 9,
+     "poise": 6,
+     "speed": 520,
+     "range": 340
+    },
+    {
+     "dmg": 16,
+     "poise": 12,
+     "speed": 600,
+     "range": 420
+    },
+    {
+     "dmg": 26,
+     "poise": 22,
+     "speed": 680,
+     "range": 500
+    }
+   ],
+   "releaseRecovery": 260,
+   "kind": "blunt",
+   "headshotOnFlyers": 1.5,
+   "grounding": {
+    "flyerKnockdownMs": 2000,
+    "note": "Any sling hit on a flyer knocks it to the ground for 2000ms (vulnerable)."
+   }
+  }
+ },
+ "junk": {
+  "_rules": {
+   "pickup": "Walk over + interact (F), or Roll-Grab: any dodge roll whose path crosses a junk item grabs it at roll end, free.",
+   "holding": "Junk replaces your current weapon until it snaps, is thrown, or is dropped. Weapon swap (X) = Yeet (throw). Hold X 400ms = drop politely.",
+   "durability": "Each hit that connects costs 1 durability (heavy costs 2). Blocking with junk costs 1 per block. Whiffs cost nothing.",
+   "snap": "The hit that takes durability to 0 is a SNAP: x2.0 dmg, x3.0 poise, always guard-breaks, always interrupts non-boss wind-ups, hitstop 120ms, plus the item's own Snap effect.",
+   "snapAim": "A crack overlay shows durability; at 1 durability the item glows gold and hums so you can choose when to spend the Snap.",
+   "yeet": "Thrown junk: dmg = item.throwDmg, poise = item.throwPoise, speed 520, range 320. Thrown junk does NOT Snap but leaves the item on the ground (minus 1 durability) to grab again.",
+   "maxSpawned": "Arenas keep 4-8 junk items; combat encounters guarantee at least 2 junk within 6 tiles."
+  },
+  "stool": {
+   "name": "Three-Legged Stool",
+   "dur": 6,
+   "class": "medium-blunt",
+   "light": {
+    "startup": 230,
+    "active": 90,
+    "recovery": 310,
+    "dmg": 13,
+    "poise": 14,
+    "stamina": 12,
+    "reach": 46,
+    "arc": 110
+   },
+   "heavy": {
+    "startup": 480,
+    "active": 100,
+    "recovery": 540,
+    "dmg": 26,
+    "poise": 36,
+    "stamina": 26,
+    "reach": 48,
+    "arc": 80
+   },
+   "throwDmg": 14,
+   "throwPoise": 16,
+   "snap": "Legs fly off: 3 short splinter projectiles in a 60-degree fan (6 dmg each).",
+   "desc": "Seats one. Defeats several."
+  },
+  "cabbage": {
+   "name": "Cabbage",
+   "dur": 1,
+   "class": "fast",
+   "light": {
+    "startup": 120,
+    "active": 60,
+    "recovery": 180,
+    "dmg": 4,
+    "poise": 4,
+    "stamina": 6,
+    "reach": 36,
+    "arc": 70
+   },
+   "heavy": null,
+   "throwDmg": 5,
+   "throwPoise": 6,
+   "snap": "Slaw Burst: 60px cloud; enemies inside lose track of Hugh for 1500ms (they swing at where he was).",
+   "desc": "Leafy. Round. Tactically underrated."
+  },
+  "live_chicken": {
+   "name": "Live Chicken",
+   "dur": 4,
+   "class": "fast",
+   "light": {
+    "startup": 140,
+    "active": 70,
+    "recovery": 200,
+    "dmg": 6,
+    "poise": 5,
+    "stamina": 7,
+    "reach": 40,
+    "arc": 90,
+    "extra": "+3 peck dmg 150ms after each hit"
+   },
+   "heavy": null,
+   "throwDmg": 3,
+   "throwPoise": 2,
+   "snap": "The chicken leaves, deeply offended, and every enemy within 200px chases it for 2000ms (decoy). No chickens are harmed; it says so on screen.",
+   "desc": "Not a weapon. Is a weapon."
+  },
+  "pitchfork": {
+   "name": "Pitchfork",
+   "dur": 8,
+   "class": "reach-pierce",
+   "light": {
+    "startup": 200,
+    "active": 90,
+    "recovery": 280,
+    "dmg": 11,
+    "poise": 9,
+    "stamina": 11,
+    "reach": 78,
+    "arc": 24,
+    "shape": "thrust"
+   },
+   "heavy": {
+    "startup": 420,
+    "active": 140,
+    "recovery": 520,
+    "dmg": 22,
+    "poise": 24,
+    "stamina": 24,
+    "reach": 84,
+    "arc": 24,
+    "lunge": 60,
+    "shape": "thrust"
+   },
+   "throwDmg": 18,
+   "throwPoise": 10,
+   "snap": "Tines stay in the target: it bleeds 4 dmg/s for 4000ms and its poise regen stops.",
+   "desc": "Dropped by peasants. They have more. They always have more."
+  },
+  "cartwheel": {
+   "name": "Cartwheel",
+   "dur": 10,
+   "class": "heavy-blunt",
+   "light": {
+    "startup": 380,
+    "active": 140,
+    "recovery": 520,
+    "dmg": 22,
+    "poise": 30,
+    "stamina": 20,
+    "reach": 58,
+    "arc": 160
+   },
+   "heavy": {
+    "startup": 650,
+    "active": 160,
+    "recovery": 700,
+    "dmg": 40,
+    "poise": 60,
+    "stamina": 34,
+    "reach": 60,
+    "arc": 200
+   },
+   "throwDmg": 24,
+   "throwPoise": 40,
+   "throwSpecial": "Rolls along the ground (pierce, 380px) instead of flying.",
+   "snap": "Wheel rolls onward 300px in your facing, pierce, 20 dmg to everything in its path.",
+   "desc": "Reinventing it would be a waste. Repurposing it is not."
+  },
+  "eel": {
+   "name": "Bog Eel",
+   "dur": 5,
+   "class": "whip",
+   "light": {
+    "startup": 190,
+    "active": 110,
+    "recovery": 260,
+    "dmg": 9,
+    "poise": 7,
+    "stamina": 10,
+    "reach": 90,
+    "arc": 50
+   },
+   "heavy": null,
+   "throwDmg": 6,
+   "throwPoise": 4,
+   "snap": "Eel discharges: 1200ms stun on the target and anything within 40px of it. Hugh takes 3 dmg too (he is conductive).",
+   "desc": "Mildly electric. Hugh considers it a distant cousin."
+  },
+  "church_bell": {
+   "name": "Small Church Bell",
+   "dur": 6,
+   "class": "heavy-blunt",
+   "light": {
+    "startup": 420,
+    "active": 120,
+    "recovery": 560,
+    "dmg": 20,
+    "poise": 34,
+    "stamina": 22,
+    "reach": 50,
+    "arc": 140
+   },
+   "heavy": {
+    "startup": 700,
+    "active": 120,
+    "recovery": 760,
+    "dmg": 36,
+    "poise": 55,
+    "stamina": 34,
+    "reach": 52,
+    "arc": 160
+   },
+   "throwDmg": 22,
+   "throwPoise": 30,
+   "snap": "BONG: 110px ring, 1400ms stagger on every non-boss, 30 poise on bosses. Screen ripples.",
+   "desc": "Ask not for whom it bonks."
+  },
+  "lute": {
+   "name": "Confiscated Lute",
+   "dur": 3,
+   "class": "medium-blunt",
+   "light": {
+    "startup": 220,
+    "active": 90,
+    "recovery": 300,
+    "dmg": 10,
+    "poise": 12,
+    "stamina": 11,
+    "reach": 46,
+    "arc": 110
+   },
+   "heavy": {
+    "startup": 460,
+    "active": 100,
+    "recovery": 520,
+    "dmg": 20,
+    "poise": 26,
+    "stamina": 24,
+    "reach": 48,
+    "arc": 80
+   },
+   "throwDmg": 10,
+   "throwPoise": 10,
+   "snap": "Final Chord: 90-degree sonic cone, 140px, 40 poise, knockback 260.",
+   "desc": "Taken from a bard mid-ballad. The ballad was about you. It was not flattering."
+  },
+  "ham": {
+   "name": "Entire Ham",
+   "dur": 7,
+   "class": "medium-blunt",
+   "light": {
+    "startup": 240,
+    "active": 90,
+    "recovery": 320,
+    "dmg": 12,
+    "poise": 13,
+    "stamina": 12,
+    "reach": 46,
+    "arc": 110
+   },
+   "heavy": {
+    "startup": 470,
+    "active": 100,
+    "recovery": 540,
+    "dmg": 24,
+    "poise": 30,
+    "stamina": 26,
+    "reach": 48,
+    "arc": 80
+   },
+   "throwDmg": 8,
+   "throwPoise": 6,
+   "throwSpecial": "Thrown ham lands and stays: wolves and whelps eat it for 4000ms, ignoring Hugh.",
+   "snap": "Ham explodes into hamlets; wolves within 220px stop to eat for 3000ms.",
+   "desc": "Hugh cannot eat. Hugh can still appreciate a good ham."
+  },
+  "torch": {
+   "name": "Torch",
+   "dur": 8,
+   "class": "fast",
+   "kind": "fire",
+   "light": {
+    "startup": 160,
+    "active": 80,
+    "recovery": 230,
+    "dmg": 8,
+    "poise": 6,
+    "stamina": 9,
+    "reach": 44,
+    "arc": 100,
+    "extra": "applies burn 3 dps for 2000ms; ignites reeds"
+   },
+   "heavy": null,
+   "throwDmg": 8,
+   "throwPoise": 4,
+   "throwSpecial": "Leaves a small fire patch (r 30, 2500ms).",
+   "snap": "Fire swirl 70px r, 18 fire dmg, wolves flee for 5000ms.",
+   "desc": "Fire: humanity's first app. Still in beta."
+  },
+  "bandit_sword": {
+   "name": "Bandit's Sword (Borrowed)",
+   "dur": 10,
+   "class": "medium-slash",
+   "source": "disarm",
+   "light": {
+    "startup": 160,
+    "active": 80,
+    "recovery": 210,
+    "dmg": 14,
+    "poise": 9,
+    "stamina": 11,
+    "reach": 58,
+    "arc": 120
+   },
+   "heavy": {
+    "startup": 420,
+    "active": 120,
+    "recovery": 500,
+    "dmg": 32,
+    "poise": 32,
+    "stamina": 26,
+    "reach": 64,
+    "arc": 200
+   },
+   "throwDmg": 20,
+   "throwPoise": 14,
+   "snap": "Blade snaps and the hilt hits too: second hit 120ms later, 50% dmg.",
+   "desc": "He said you could borrow it. He said it by dropping it."
+  },
+  "knight_shield": {
+   "name": "Muck Knight's Shield",
+   "dur": 8,
+   "class": "shield",
+   "source": "disarm (guard-broken muck_knight, 50%)",
+   "light": {
+    "startup": 200,
+    "active": 90,
+    "recovery": 300,
+    "dmg": 10,
+    "poise": 22,
+    "stamina": 12,
+    "reach": 40,
+    "arc": 100,
+    "name": "Shield Shove"
+   },
+   "heavy": null,
+   "blockMods": {
+    "staminaPerPoise": 0.45,
+    "frontArc": 170,
+    "parryWindowBonus": 40
+   },
+   "durRule": "Loses 1 durability per block (not per hit).",
+   "throwDmg": 18,
+   "throwPoise": 30,
+   "throwSpecial": "Bounces once between two enemies within 160px.",
+   "snap": "Shield splits; the knight it came from becomes Flustered for 3000ms if he sees it.",
+   "desc": "Heraldry: a brown blob on a brown field. Very on-brand."
+  },
+  "pillar_chunk": {
+   "name": "Pillar Chunk",
+   "dur": 3,
+   "class": "heavy-blunt",
+   "source": "Gristlemaw's arena pillars after Belly Flop breaks them",
+   "light": {
+    "startup": 450,
+    "active": 130,
+    "recovery": 600,
+    "dmg": 24,
+    "poise": 40,
+    "stamina": 24,
+    "reach": 50,
+    "arc": 130
+   },
+   "heavy": {
+    "startup": 720,
+    "active": 140,
+    "recovery": 780,
+    "dmg": 42,
+    "poise": 70,
+    "stamina": 36,
+    "reach": 52,
+    "arc": 90
+   },
+   "throwDmg": 30,
+   "throwPoise": 60,
+   "snap": "On Gristlemaw's back: counts as all 3 'Ow, My Back' hits at once. Elsewhere: rubble burst r 60, 15 dmg.",
+   "desc": "Load-bearing. Formerly."
+  },
+  "goblin_door": {
+   "name": "Goblin Door",
+   "dur": 4,
+   "class": "shield",
+   "source": "Goblin Bigboss's door shield once broken",
+   "light": {
+    "startup": 260,
+    "active": 100,
+    "recovery": 360,
+    "dmg": 14,
+    "poise": 26,
+    "stamina": 14,
+    "reach": 44,
+    "arc": 120,
+    "name": "Door Shove"
+   },
+   "heavy": null,
+   "blockMods": {
+    "staminaPerPoise": 0.35,
+    "frontArc": 180,
+    "parryWindowBonus": 40
+   },
+   "durRule": "Loses 1 durability per block.",
+   "throwDmg": 20,
+   "throwPoise": 30,
+   "snap": "Hinges fly off; the door slams flat: r 70 slam, 22 dmg, knockdown.",
+   "desc": "Knock knock. Who's there? Consequences."
+  }
+ },
+ "status": {
+  "mudCoat": {
+   "from": "Any dodge roll that starts or ends on shallow muck",
+   "ms": 12000,
+   "fireDmgMult": 0.35,
+   "burnImmune": true,
+   "lostOnHits": 3,
+   "visual": "Hugh turns brown, visor shows -_-",
+   "bakeRule": "Taking a fire hit while coated converts to Glazed"
+  },
+  "glazed": {
+   "ms": 8000,
+   "armor": 0.15,
+   "speedMult": 0.9,
+   "fireDmgMult": 0.6,
+   "endFx": "Glaze cracks off as pottery shards (cosmetic)",
+   "bark": "I have been fired. Professionally, this is new."
+  },
+  "burning": {
+   "dps": 5,
+   "ms": 3000,
+   "rollsToExtinguish": 2,
+   "mudExtinguishes": true
+  },
+  "muckShallow": {
+   "tile": "FLOOR2 in biome bogmire",
+   "moveMult": 0.8,
+   "rollDistMult": 0.75,
+   "staminaRegenMult": 1
+  },
+  "muckDeep": {
+   "tile": "WATER in biome bogmire",
+   "walk": false,
+   "note": "Blocks walking. Gristlemaw can wade in it."
+  },
+  "reeds": {
+   "flammable": true,
+   "burnMs": 6000,
+   "dps": 7,
+   "blocksLoS": true,
+   "regrowMs": 60000
+  },
+  "flustered": {
+   "ms": 4000,
+   "note": "Disarmed humanoid: slow unarmed punches (dmg 5, tell 500), moves to re-grab its weapon. If Hugh is holding it, it tries to apologise-grab it back (tell 700, grab, steal it back)."
+  },
+  "tetanus": {
+   "ms": 4000,
+   "enemyAttackSpeedMult": 0.85
+  }
+ },
+ "enemies": {
+  "_tokens": {
+   "maxSimultaneousAttackers": 2,
+   "tokenCooldownMs": 600,
+   "note": "Enemies must hold an attack token to start a wind-up; others circle at 120-180px and feint. Ranged attackers use a separate pool of 1."
+  },
+  "peasant_mob": {
+   "hp": 28,
+   "poise": 10,
+   "armor": 0,
+   "speed": 95,
+   "r": 13,
+   "group": [
+    3,
+    7
+   ],
+   "morale": {
+    "onAllyDeathFleeChance": 0.25,
+    "onSnapNearbyFleeChance": 0.4
+   },
+   "moves": {
+    "poke": {
+     "tell": 620,
+     "telegraph": "parryable",
+     "active": 120,
+     "recovery": 700,
+     "dmg": 9,
+     "poise": 10,
+     "reach": 66,
+     "lunge": 30
+    },
+    "torchwave": {
+     "tell": 800,
+     "telegraph": "fire",
+     "active": 300,
+     "recovery": 600,
+     "dmg": 6,
+     "kind": "fire",
+     "reach": 50,
+     "arc": 120,
+     "only": "torch-bearing variant (1 in 4)"
+    }
+   },
+   "drops": {
+    "pitchfork": 0.4,
+    "torch": "torch variant only, 1.0",
+    "cabbage": 0.2
+   },
+   "loot": {
+    "gold": [
+     1,
+     4
+    ]
+   },
+   "teaches": "Light chains, wide swings, junk pickup."
+  },
+  "bandit": {
+   "hp": 72,
+   "poise": 32,
+   "armor": 0,
+   "speed": 130,
+   "r": 14,
+   "moves": {
+    "twocut": {
+     "tell": 420,
+     "telegraph": "parryable",
+     "active": 90,
+     "gap": 180,
+     "active2": 90,
+     "recovery": 520,
+     "dmg": [
+      11,
+      13
+     ],
+     "poise": [
+      10,
+      14
+     ],
+     "reach": 56,
+     "parryBest": "second cut (yellow glint is brighter)"
+    },
+    "lunge": {
+     "tell": 560,
+     "telegraph": "parryable",
+     "active": 150,
+     "travel": 150,
+     "recovery": 680,
+     "dmg": 18,
+     "poise": 22
+    },
+    "dirtkick": {
+     "tell": 320,
+     "telegraph": "unparryable",
+     "active": 150,
+     "recovery": 400,
+     "dmg": 0,
+     "effect": "screen vignette blind 1000ms",
+     "cone": [
+      60,
+      110
+     ]
+    },
+    "sidestep": {
+     "reactsTo": "Hugh heavy startup",
+     "chance": 0.35,
+     "cooldown": 3000,
+     "distance": 70
+    }
+   },
+   "onParry": "Disarmed (drops bandit_sword at feet +40px), Flustered 4000ms, riposte open 1300ms.",
+   "loot": {
+    "gold": [
+     8,
+     16
+    ]
+   },
+   "teaches": "Parry -> disarm -> grab their weapon."
+  },
+  "bog_goblin": {
+   "hp": 34,
+   "poise": 12,
+   "armor": 0,
+   "speed": 175,
+   "r": 11,
+   "moves": {
+    "flurry": {
+     "tell": 340,
+     "telegraph": "parryable",
+     "hits": 3,
+     "hitEvery": 110,
+     "active": 60,
+     "recovery": 520,
+     "dmg": 5,
+     "poise": 4,
+     "reach": 34
+    },
+    "pickpocket": {
+     "tell": 260,
+     "telegraph": "unparryable",
+     "dashSpeed": 420,
+     "active": 200,
+     "recovery": 0,
+     "dmg": 3,
+     "stealGold": {
+      "pct": 0.05,
+      "max": 40
+     },
+     "afterSteal": "flees, burrows into muck after 6000ms; kill before then to get the gold back x1.5"
+    },
+    "ambush": {
+     "tell": 800,
+     "telegraph": "bubbles in muck",
+     "active": 120,
+     "recovery": 600,
+     "dmg": 10,
+     "poise": 12,
+     "only": "spawns burrowed in muck tiles"
+    }
+   },
+   "loot": {
+    "gold": [
+     3,
+     9
+    ]
+   },
+   "teaches": "Target priority; Yeet junk at runners; muck reading."
+  },
+  "wolf": {
+   "hp": 40,
+   "poise": 16,
+   "armor": 0,
+   "speed": 205,
+   "r": 13,
+   "group": [
+    3,
+    5
+   ],
+   "moves": {
+    "lunge": {
+     "tell": 460,
+     "telegraph": "parryable (crouch, ears flat)",
+     "travel": 240,
+     "active": 160,
+     "recovery": 620,
+     "dmg": 12,
+     "poise": 14
+    },
+    "nip": {
+     "tell": 260,
+     "telegraph": "parryable",
+     "active": 80,
+     "recovery": 380,
+     "dmg": 6,
+     "poise": 5,
+     "reach": 34
+    },
+    "howl": {
+     "tell": 900,
+     "effect": "pack speed x1.15 and tell x0.9 for 6000ms; only the alpha; interruptible by any hit"
+    }
+   },
+   "behaviour": "Circle at 150px; flankers take tokens from behind Hugh first. Alpha has a scar and +50% hp.",
+   "fears": [
+    "fire",
+    "torch",
+    "burning reeds"
+   ],
+   "distractedBy": [
+    "ham"
+   ],
+   "loot": {
+    "gold": [
+     0,
+     2
+    ],
+    "timber": [
+     0,
+     0
+    ]
+   },
+   "teaches": "Dodge INTO lunges, lock-on switching, crowd awareness."
+  },
+  "muck_knight": {
+   "guard": true,
+   "hp": 165,
+   "poise": 70,
+   "armor": 0.3,
+   "resist": {
+    "blunt": 0.8,
+    "slash": 1.15
+   },
+   "speed": 88,
+   "r": 16,
+   "shield": {
+    "frontArc": 120,
+    "blocksAll": true,
+    "guardMeter": 3,
+    "guardMeterRegenMs": 2500,
+    "heavyCosts": 1,
+    "snapCosts": 3,
+    "blockedLightRecoilMs": 260
+   },
+   "moves": {
+    "bash": {
+     "tell": 500,
+     "telegraph": "parryable",
+     "active": 120,
+     "recovery": 520,
+     "dmg": 13,
+     "poise": 28,
+     "reach": 44
+    },
+    "overhead": {
+     "tell": 820,
+     "telegraph": "unparryable",
+     "active": 140,
+     "recovery": 900,
+     "dmg": 30,
+     "poise": 40,
+     "reach": 60
+    },
+    "mudstomp": {
+     "tell": 720,
+     "telegraph": "unparryable",
+     "active": 200,
+     "recovery": 700,
+     "dmg": 10,
+     "r": 72,
+     "effect": "creates shallow muck r 60 for 15000ms"
+    },
+    "whistle": {
+     "tell": 600,
+     "effect": "calls 2 peasant_mob if heat >= 2",
+     "cooldown": 20000
+    }
+   },
+   "onGuardBreak": "Stagger 1400ms, riposte open, 50% drops knight_shield.",
+   "loot": {
+    "gold": [
+     20,
+     35
+    ],
+    "timber": [
+     1,
+     2
+    ]
+   },
+   "teaches": "Read red = dodge; break guard with heavies or Snaps; flank."
+  },
+  "dragon_whelp": {
+   "hp": 55,
+   "poise": 20,
+   "armor": 0,
+   "resist": {
+    "fire": 0,
+    "blunt": 1.2
+   },
+   "speed": 150,
+   "r": 12,
+   "flying": true,
+   "hoverZ": 26,
+   "moves": {
+    "spit": {
+     "tell": 520,
+     "telegraph": "fire (cheeks puff)",
+     "projectile": {
+      "speed": 260,
+      "r": 9,
+      "dmg": 12,
+      "kind": "fire",
+      "deflectable": true
+     },
+     "recovery": 480,
+     "count": 3
+    },
+    "dive": {
+     "tell": 620,
+     "telegraph": "parryable (rises, shadow shrinks)",
+     "active": 200,
+     "travel": 200,
+     "recovery": 700,
+     "dmg": 14,
+     "poise": 14,
+     "landsMs": 700
+    },
+    "tantrum": {
+     "hpBelow": 0.3,
+     "tell": 400,
+     "telegraph": "unparryable",
+     "active": 900,
+     "dmg": 4,
+     "hitEvery": 150,
+     "r": 40,
+     "note": "Rolls on the ground kicking. Grounded = free hits after."
+    }
+   },
+   "loot": {
+    "gold": [
+     6,
+     12
+    ]
+   },
+   "teaches": "Parry projectiles back; Mud Coat; previews Gristlemaw.",
+   "slingKnockdownMs": 2000
+  },
+  "goblin_bigboss": {
+   "id": "bog_goblin",
+   "opts": {
+    "elite": true,
+    "bigboss": true
+   },
+   "hp": 260,
+   "poise": 80,
+   "armor": 0,
+   "speed": 150,
+   "r": 18,
+   "door": {
+    "hp": 120,
+    "frontArc": 140,
+    "blocksAll": true,
+    "heavyDoorMult": 2,
+    "snapDoorMult": 4,
+    "onBreak": "drops goblin_door junk if not thrown"
+   },
+   "moves": {
+    "door_slam": {
+     "tell": 800,
+     "telegraph": "unparryable",
+     "active": 150,
+     "recovery": 900,
+     "dmg": 24,
+     "poise": 40,
+     "reach": 80,
+     "arc": 90
+    },
+    "goblin_whistle": {
+     "trigger": "hp<60%, once",
+     "tell": 700,
+     "effect": "summons 3 bog_goblin"
+    },
+    "door_toss": {
+     "trigger": "door breaks",
+     "tell": 700,
+     "telegraph": "parryable",
+     "projectile": {
+      "speed": 300,
+      "r": 24,
+      "dmg": 20,
+      "spin": true,
+      "deflectable": true
+     },
+     "note": "Parry it back for 60 poise. If he throws it, the door lands as junk wherever it stops."
+    },
+    "twin_knives": {
+     "phase": "after door",
+     "tell": 450,
+     "telegraph": "parryable",
+     "hits": 2,
+     "hitEvery": 140,
+     "active": 70,
+     "recovery": 500,
+     "dmg": 9,
+     "poise": 8
+    }
+   },
+   "loot": {
+    "gold": [
+     60,
+     90
+    ]
+   },
+   "teaches": "Guard break with heavies, adds, phase change, and stealing the boss's shield."
+  }
+ },
+ "boss": {
+  "gristlemaw": {
+   "name": "Gristlemaw the Unpaid",
+   "story": "design/ages/01-dark-ages.md section 7.4 (character, intro, transitions, death dialogue)",
+   "hp": 1700,
+   "poise": 260,
+   "poiseRegen": 20,
+   "poiseRegenDelay": 2000,
+   "armor": 0.1,
+   "resist": {
+    "fire": 0,
+    "blunt": 1.1,
+    "slash": 1,
+    "pierce": 0.9
+   },
+   "r": 60,
+   "headR": 26,
+   "headMult": 1.3,
+   "knockResist": 1,
+   "speed": 70,
+   "camZoom": 0.8,
+   "staggerMs": 1400,
+   "riposteOpenMs": 1100,
+   "riposteDmgMult": 2,
+   "weakPoint": {
+    "id": "bad_back",
+    "rearArc": 120,
+    "dmgMult": 1.25,
+    "poiseMult": 1.5,
+    "stunHits": 3,
+    "stunWindowMs": 3000,
+    "stunMs": 1200,
+    "snapCountsAs": 2,
+    "pillarChunkSnapCountsAs": 3,
+    "name": "Ow, My Back"
+   },
+   "arena": {
+    "minTiles": 16,
+    "pillars": 2,
+    "pillarHp": 1,
+    "muckPools": 3,
+    "reedClumps": 4,
+    "junk": [
+     "cartwheel",
+     "church_bell",
+     "stool x2"
+    ],
+    "junkRespawnMs": 25000
+   },
+   "phases": [
+    {
+     "id": 1,
+     "name": "Get Off My Hoard",
+     "hpRange": [
+      1,
+      0.6
+     ],
+     "tellMult": 1
+    },
+    {
+     "id": 2,
+     "name": "Wings Out",
+     "hpRange": [
+      0.6,
+      0.25
+     ],
+     "tellMult": 0.9,
+     "transition": "2000ms roar, pillars crack (invulnerable)"
+    },
+    {
+     "id": 3,
+     "name": "One Last Nap",
+     "hpRange": [
+      0.25,
+      0
+     ],
+     "tellMult": 0.9
+    }
+   ],
+   "moves": {
+    "grumpy_bite": {
+     "phases": [
+      1,
+      2,
+      3
+     ],
+     "range": [
+      0,
+      160
+     ],
+     "tell": 800,
+     "telegraph": "parryable",
+     "cue": "head rears back, jaw opens, yellow glint",
+     "active": 150,
+     "lunge": 120,
+     "arc": 70,
+     "recovery": 1000,
+     "dmg": 30,
+     "poise": 40,
+     "parryPoise": 120,
+     "punish": "Head on the ground 1000ms: head hits x1.3."
+    },
+    "tail_sweep": {
+     "phases": [
+      1,
+      2,
+      3
+     ],
+     "range": [
+      0,
+      200
+     ],
+     "when": "Hugh behind or beside him",
+     "tell": 900,
+     "telegraph": "unparryable",
+     "cue": "tail rattles and lifts, 'hrrmph'",
+     "active": 220,
+     "arc": 220,
+     "r": 200,
+     "dmg": 25,
+     "poise": 40,
+     "knock": 400,
+     "recovery": 700,
+     "counter": "Roll toward his hips (inside the arc is safe) or out of range. Blocking costs 60 stamina."
+    },
+    "arthritic_stomp": {
+     "phases": [
+      1,
+      2
+     ],
+     "range": [
+      0,
+      280
+     ],
+     "tell": 700,
+     "telegraph": "unparryable",
+     "cue": "front foot lifts, he winces 'ooh'",
+     "ring": {
+      "from": 0,
+      "to": 240,
+      "ms": 500,
+      "width": 40
+     },
+     "dmg": 20,
+     "recovery": 900,
+     "counter": "Roll through the ring as it reaches you."
+    },
+    "wing_buffet": {
+     "phases": [
+      1,
+      2
+     ],
+     "range": [
+      0,
+      220
+     ],
+     "tell": 600,
+     "telegraph": "unparryable",
+     "cue": "wings spread with a creak",
+     "active": 300,
+     "r": 220,
+     "dmg": 0,
+     "knock": 380,
+     "effect": "Junk within 220px flies outward as projectiles (8 dmg, hits both sides); 50% chains into fire_breath"
+    },
+    "fire_breath": {
+     "phases": [
+      1,
+      2,
+      3
+     ],
+     "range": [
+      160,
+      400
+     ],
+     "tell": 1100,
+     "telegraph": "fire",
+     "cue": "deep inhale, throat glows, chest swells",
+     "coneDeg": 60,
+     "len": 320,
+     "sweepDeg": 40,
+     "ms": 1600,
+     "tickMs": 200,
+     "tickDmg": 8,
+     "kind": "fire",
+     "patchMs": 3000,
+     "recovery": 1400,
+     "punish": "Coughs smoke 1400ms: get to his back.",
+     "mudCoat": "x0.35"
+    },
+    "hoard_kick": {
+     "phases": [
+      1,
+      2
+     ],
+     "range": [
+      280,
+      9999
+     ],
+     "tell": 600,
+     "telegraph": "parryable",
+     "cue": "back foot paws the coin pile",
+     "projectiles": [
+      6,
+      8
+     ],
+     "dmg": 10,
+     "kind": "blunt",
+     "coinGold": 3,
+     "coinCap": 40,
+     "recovery": 600
+    },
+    "take_off": {
+     "phases": [
+      2
+     ],
+     "tell": 800,
+     "cue": "crouch, wings spread, dust",
+     "airMs": [
+      4000,
+      7000
+     ],
+     "note": "Untargetable by melee while airborne; sling hits deal 50 poise. Yeeted junk also hits him (it is the melee player's answer)."
+    },
+    "strafing_breath": {
+     "phases": [
+      2
+     ],
+     "air": true,
+     "tell": 1000,
+     "telegraph": "fire",
+     "cue": "shadow moves to an arena edge, inhale",
+     "width": 80,
+     "tickDmg": 10,
+     "patchMs": 4000,
+     "igniteReeds": true
+    },
+    "belly_flop": {
+     "phases": [
+      2,
+      3
+     ],
+     "air": true,
+     "tell": 1200,
+     "telegraph": "unparryable",
+     "cue": "shadow grows over Hugh (tracks until 400ms before impact)",
+     "dmg": 35,
+     "r": 160,
+     "ring": {
+      "to": 280,
+      "dmg": 20
+     },
+     "recovery": 2000,
+     "breaksPillar": true,
+     "muckRule": "If his impact point is on shallow muck he is Bogged: recovery becomes 3500ms, head down, riposte open. Leaves a new muck pool r 70 either way."
+    },
+    "pillar_toss": {
+     "phases": [
+      2
+     ],
+     "needsBrokenPillar": true,
+     "tell": 1000,
+     "telegraph": "parryable",
+     "projectile": {
+      "dmg": 30,
+      "r": 30,
+      "speed": 240,
+      "deflectable": true
+     },
+     "deflectPoise": 150,
+     "recovery": 800,
+     "note": "Unthrown pillar rubble becomes pillar_chunk junk."
+    },
+    "nap": {
+     "phases": [
+      3
+     ],
+     "everyMs": 15000,
+     "tell": 1000,
+     "cue": "yawn, big Zzz",
+     "sleepMs": 3000,
+     "riposteOpen": true,
+     "wake": {
+      "tell": 400,
+      "dmg": 15,
+      "r": 90,
+      "note": "flail; don't stand at his face"
+     }
+    },
+    "inferno": {
+     "phases": [
+      3
+     ],
+     "trigger": "hp<20%, once",
+     "tell": 2000,
+     "cue": "screen tints orange, music drops out",
+     "ms": 3000,
+     "tickDmg": 12,
+     "safe": [
+      "under_wings (2 marked spots)",
+      "behind an intact pillar",
+      "Mud Coat takes 35%; Glazed takes 60%"
+     ]
+    },
+    "feint": {
+     "phases": [
+      3
+     ],
+     "once": true,
+     "fakes": "fire_breath",
+     "stopsAt": 600,
+     "then": "sneeze: small cone 300ms later, 8 dmg"
+    }
+   },
+   "ai": {
+    "noRepeatMoreThan": 2,
+    "minGapMs": 500,
+    "choose": "by range column; phase 2 alternates 1 ground cycle (3 moves) with 1 air cycle (take_off, 2 strafing_breath, belly_flop)"
+   },
+   "loot": {
+    "gold": 800,
+    "timber": 15,
+    "items": {
+     "muck_scale": 1
+    }
+   }
+  }
+ },
+ "difficulty": {
+  "polite": {
+   "label": "Polite (story)",
+   "enemyDmgMult": 0.6,
+   "enemyHpMult": 0.8,
+   "tellMult": 1.2,
+   "parryWindowBonus": 60,
+   "maxAttackers": 1,
+   "oilCans": 5
+  },
+  "standard": {
+   "label": "Standard",
+   "enemyDmgMult": 1,
+   "enemyHpMult": 1,
+   "tellMult": 1,
+   "parryWindowBonus": 0,
+   "maxAttackers": 2,
+   "oilCans": 3
+  },
+  "unhinged": {
+   "label": "Unhinged",
+   "enemyDmgMult": 1.35,
+   "enemyHpMult": 1.15,
+   "tellMult": 0.85,
+   "parryWindowBonus": -30,
+   "maxAttackers": 3,
+   "oilCans": 2
+  }
+ }
+}
