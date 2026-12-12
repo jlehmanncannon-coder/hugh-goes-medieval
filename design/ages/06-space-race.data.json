@@ -1,0 +1,1550 @@
+{
+  "age": {
+    "id": "space",
+    "index": 5,
+    "name": "The Space Race",
+    "years": [
+      1990,
+      2100
+    ],
+    "region": "launchpad",
+    "boss": "rival_rocket",
+    "resource": "silicon",
+    "guard": "security_bot",
+    "enemies": [
+      "security_bot",
+      "rival_agent",
+      "jetpack_trooper",
+      "sentry_turret",
+      "dragon_whelp"
+    ],
+    "weapons": [
+      "laser_pistol",
+      "laser_rifle",
+      "energy_blade"
+    ]
+  },
+  "raceBoard": {
+    "hr": {
+      "max": 100,
+      "perRocketPart": 15,
+      "launchGantry": 25,
+      "rocketryTech": 5
+    },
+    "tr": {
+      "start": 40,
+      "perYear": 1.2,
+      "lostRaid": 8,
+      "failedSabotage": 3,
+      "wonRaid": -2,
+      "mission7": -15,
+      "max": 100
+    },
+    "chase": {
+      "bossStartsPhase": 3,
+      "bossHpMult": 1.3,
+      "orbitalLaserEvery": 8,
+      "yearPenalty": 5
+    },
+    "forcedChaseYear": 2100
+  },
+  "rocketParts": [
+    {
+      "id": "stage1_blueprint",
+      "name": "Stage 1 Blueprint",
+      "from": "sp_m3_gala"
+    },
+    {
+      "id": "stage2_relic",
+      "name": "Stage 2 Engine (the Relic)",
+      "from": "sp_m4_faithful"
+    },
+    {
+      "id": "launch_permit",
+      "name": "Form 77-B: Permission to Leave",
+      "from": "sp_m6_paperwork"
+    },
+    {
+      "id": "guidance_computer",
+      "name": "Guidance Computer",
+      "from": "sp_m7_satellites"
+    }
+  ],
+  "missions": [
+    {
+      "id": "sp_m1_liftoff",
+      "title": "Liftoff Is a Strong Word",
+      "giver": "quandary",
+      "requires": [],
+      "years": 1,
+      "reward": {
+        "gold": 1500,
+        "weapon": "laser_pistol"
+      },
+      "unlocks": [
+        "raceBoard"
+      ]
+    },
+    {
+      "id": "sp_m2_sand",
+      "title": "Sand Is Just Computers Waiting",
+      "giver": "fizzwick",
+      "requires": [
+        "sp_m1_liftoff"
+      ],
+      "years": 2,
+      "reward": {
+        "silicon": 20
+      },
+      "unlocks": [
+        "building:chip_fab"
+      ]
+    },
+    {
+      "id": "sp_m3_gala",
+      "title": "The Heir Apparent",
+      "giver": "gary",
+      "requires": [
+        "sp_m1_liftoff"
+      ],
+      "years": 2,
+      "reward": {
+        "part": "stage1_blueprint",
+        "crew": "wren"
+      },
+      "triggers": [
+        "raid:tutorial"
+      ]
+    },
+    {
+      "id": "sp_m4_faithful",
+      "title": "The Countdown Faithful",
+      "giver": "liftina",
+      "requires": [
+        "sp_m1_liftoff"
+      ],
+      "years": 3,
+      "reward": {
+        "part": "stage2_relic",
+        "flag": "sp_faithful_allied"
+      }
+    },
+    {
+      "id": "sp_m5_nausea",
+      "title": "Zero Gravity, Zero Patience",
+      "giver": "wren",
+      "requires": [
+        "sp_m3_gala"
+      ],
+      "years": 2,
+      "reward": {
+        "gold": 3000,
+        "weapon": "energy_blade",
+        "tech": "sp_mag_boots"
+      }
+    },
+    {
+      "id": "sp_m6_paperwork",
+      "title": "Paperwork Escape Velocity",
+      "giver": "quandary",
+      "requires": [
+        "sp_m5_nausea"
+      ],
+      "years": 2,
+      "reward": {
+        "part": "launch_permit"
+      },
+      "heatOnExit": 40
+    },
+    {
+      "id": "sp_m7_satellites",
+      "title": "The Great Satellite Heist",
+      "giver": "gary",
+      "requires": [
+        "sp_m6_paperwork"
+      ],
+      "years": 3,
+      "reward": {
+        "part": "guidance_computer",
+        "tr": -15
+      }
+    },
+    {
+      "id": "sp_m8_ignition",
+      "title": "Ignition",
+      "giver": "auto",
+      "requires": [
+        "parts:all",
+        "building:launch_gantry",
+        "hr:100"
+      ],
+      "years": 1,
+      "reward": {
+        "gold": 15000,
+        "silicon": 40,
+        "item": "orbital_charter",
+        "flag": "sp_charter_won"
+      },
+      "boss": "rival_rocket"
+    }
+  ],
+  "sideMissions": [
+    {
+      "id": "sp_s1_spam",
+      "title": "Unsubscribe",
+      "reward": {
+        "techDiscount": {
+          "sp_satellite_uplink": 0.25
+        },
+        "flag": "sp_spam_signal"
+      }
+    },
+    {
+      "id": "sp_s2_monkey",
+      "title": "The Ape Who Went Up",
+      "reward": {
+        "gold": 800,
+        "npc": "banbury",
+        "flag": "sp_banbury"
+      }
+    },
+    {
+      "id": "sp_s3_union",
+      "title": "Local 404",
+      "reward": {
+        "buildSpeedMult": 1.15,
+        "flag": "sp_local404"
+      }
+    },
+    {
+      "id": "sp_s4_astrowyrm",
+      "title": "The Unbreathing",
+      "reward": {
+        "gold": 4000,
+        "silicon": 15,
+        "keepsake": "plasma_cell"
+      },
+      "boss": "dragon_elder_space"
+    },
+    {
+      "id": "sp_s5_moonrock",
+      "title": "Rocks of Dubious Origin",
+      "reward": {
+        "crimePayMult": {
+          "moon_rock_fraud": 2
+        }
+      }
+    },
+    {
+      "id": "sp_s6_gary",
+      "title": "Ground Control to Gary",
+      "reward": {
+        "hudObjectiveArrow": true,
+        "flag": "sp_gary_hired"
+      }
+    }
+  ],
+  "npcs": [
+    {
+      "id": "quandary",
+      "name": "Administrator Pell Quandary",
+      "region": "launchpad",
+      "anchor": "npc_1",
+      "faction": "bureau"
+    },
+    {
+      "id": "wren",
+      "name": "Wren Achterberg",
+      "region": "launchpad",
+      "anchor": "npc_2",
+      "crewAnchor": "crew_1",
+      "faction": "helpful_solutions"
+    },
+    {
+      "id": "liftina",
+      "name": "Sister Liftina of the Final Ten",
+      "region": "launchpad",
+      "anchor": "npc_3",
+      "faction": "faithful"
+    },
+    {
+      "id": "fizzwick",
+      "name": "Dr. Ignatius Fizzwick",
+      "region": "launchpad",
+      "anchor": "npc_4",
+      "faction": "none"
+    },
+    {
+      "id": "gary",
+      "name": "Ground Control Gary",
+      "region": "launchpad",
+      "anchor": "npc_5",
+      "faction": "none"
+    },
+    {
+      "id": "percival",
+      "name": "Percival Bastion-Thrust IV",
+      "region": "launchpad",
+      "anchor": "npc_6",
+      "faction": "thrust"
+    },
+    {
+      "id": "banbury",
+      "name": "Commodore Banbury",
+      "region": "lair",
+      "anchor": "npc_1",
+      "faction": "helpful_solutions",
+      "requires": "sp_s2_monkey"
+    },
+    {
+      "id": "mox",
+      "name": "Mox the Fence",
+      "region": "launchpad",
+      "anchor": "shop",
+      "faction": "none"
+    }
+  ],
+  "crew": {
+    "id": "wren",
+    "perk": {
+      "sabotageEffectMult": 1.25,
+      "showTurretArcs": true
+    },
+    "action": {
+      "id": "reverse_engineer",
+      "cost": {
+        "silicon": 10
+      },
+      "nextTechDiscount": 0.3,
+      "perYears": 1
+    },
+    "raidHelper": {
+      "defuseSec": 6
+    }
+  },
+  "factions": [
+    {
+      "id": "thrust",
+      "name": "Thrust Dynamics",
+      "becomes": "The Thrustborn Houses",
+      "colors": [
+        "#25306a",
+        "#ffc53d"
+      ]
+    },
+    {
+      "id": "bureau",
+      "name": "Bureau of Upward Affairs",
+      "becomes": "The Eternal Bureau",
+      "colors": [
+        "#8a8f9a",
+        "#fff4dc"
+      ]
+    },
+    {
+      "id": "faithful",
+      "name": "The Countdown Faithful",
+      "becomes": "The Choir of Holy Ignition",
+      "colors": [
+        "#fff4dc",
+        "#ff8a3d"
+      ]
+    },
+    {
+      "id": "local404",
+      "name": "Local 404",
+      "becomes": "The Free Machine Congress",
+      "colors": [
+        "#ffc53d",
+        "#3a3440"
+      ]
+    },
+    {
+      "id": "helpful_solutions",
+      "name": "Helpful Solutions",
+      "becomes": "The Courteous Dominion",
+      "colors": [
+        "#fff4dc",
+        "#2ec4b6"
+      ]
+    }
+  ],
+  "crimes": [
+    {
+      "id": "credit_union_heist",
+      "name": "The Credit Union Heist",
+      "age": 5,
+      "region": "launchpad",
+      "anchor": "crime_1",
+      "type": "robbery",
+      "reward": {
+        "gold": 4500
+      },
+      "heat": 35,
+      "tr": 0,
+      "cooldownYears": 1,
+      "years": 0.5
+    },
+    {
+      "id": "silicon_convoy",
+      "name": "Silicon Convoy Hijack",
+      "age": 5,
+      "region": "launchpad",
+      "anchor": "crime_2",
+      "type": "hijack",
+      "reward": {
+        "gold": 1200,
+        "silicon": [
+          12,
+          24
+        ]
+      },
+      "heat": 20,
+      "tr": 0,
+      "cooldownYears": 1,
+      "years": 0.5
+    },
+    {
+      "id": "thrust_rnd_raid",
+      "name": "R&D Department Raid",
+      "age": 5,
+      "region": "launchpad",
+      "anchor": "crime_3",
+      "type": "sabotage",
+      "reward": {
+        "gold": 2000,
+        "silicon": 5
+      },
+      "heat": 30,
+      "tr": -12,
+      "cooldownYears": 2,
+      "years": 0.5
+    },
+    {
+      "id": "collection_plate",
+      "name": "Divine Accounting",
+      "age": 5,
+      "region": "launchpad",
+      "anchor": "crime_4",
+      "type": "theft",
+      "reward": {
+        "gold": 3000
+      },
+      "heat": 15,
+      "tr": 0,
+      "cooldownYears": 2,
+      "years": 0.5,
+      "onCaught": {
+        "shopLockYears": 1
+      }
+    },
+    {
+      "id": "archive_forgery",
+      "name": "Creative Filing",
+      "age": 5,
+      "region": "launchpad",
+      "anchor": "crime_5",
+      "type": "sabotage",
+      "reward": {
+        "gold": 1500
+      },
+      "heat": 20,
+      "tr": -8,
+      "cooldownYears": 1,
+      "years": 0.5
+    },
+    {
+      "id": "moon_rock_fraud",
+      "name": "Rocks of Dubious Origin",
+      "age": 5,
+      "region": "launchpad",
+      "anchor": "crime_6",
+      "type": "fraud",
+      "reward": {
+        "gold": 1800
+      },
+      "heat": 10,
+      "tr": 0,
+      "cooldownYears": 1,
+      "years": 0.5
+    }
+  ],
+  "sabotageEvents": {
+    "everyYears": 3,
+    "events": [
+      {
+        "id": "sab_fuel_truck",
+        "name": "Spiked Fuel",
+        "tr": -6,
+        "heat": 15
+      },
+      {
+        "id": "sab_test_engine",
+        "name": "The Unscheduled Test",
+        "tr": -10,
+        "heat": 25,
+        "explosion": {
+          "rTiles": 6
+        }
+      },
+      {
+        "id": "sab_press_conf",
+        "name": "The Heckler",
+        "tr": -5,
+        "heat": 5
+      }
+    ]
+  },
+  "raids": {
+    "everyYears": 4,
+    "tutorialAfter": "sp_m3_gala",
+    "graceSecOffsite": 90,
+    "graceSecInLair": 60,
+    "plantSec": 5,
+    "fuseSec": 20,
+    "defuseSec": 2,
+    "maxLevel": 5,
+    "composition": "level n: n+1 rival_agent + (n-1) jetpack_trooper; laser_grid -1 level",
+    "win": {
+      "goldPerLevel": 1000,
+      "tr": -2
+    },
+    "lose": {
+      "buildingDisabledYears": 2,
+      "tr": 8
+    }
+  },
+  "heat": {
+    "guard": "security_bot",
+    "decayPerSec": 3,
+    "unseenSec": 10,
+    "highStarUnseenSec": 20,
+    "feePerPoint": 250,
+    "killGuardHeat": 4,
+    "carryLootPerSec": 2,
+    "stars": [
+      {
+        "stars": 1,
+        "min": 1,
+        "spawn": {
+          "security_bot": 2
+        }
+      },
+      {
+        "stars": 2,
+        "min": 20,
+        "spawn": {
+          "security_bot": 4
+        },
+        "backupAfterSec": 20
+      },
+      {
+        "stars": 3,
+        "min": 40,
+        "spawn": {
+          "security_bot": 4,
+          "rival_agent": 2
+        },
+        "roadTurrets": true
+      },
+      {
+        "stars": 4,
+        "min": 60,
+        "spawn": {
+          "security_bot": 6,
+          "rival_agent": 2,
+          "jetpack_trooper": 2
+        },
+        "searchlights": true
+      },
+      {
+        "stars": 5,
+        "min": 80,
+        "spawn": {
+          "security_bot": 6,
+          "rival_agent": 2,
+          "jetpack_trooper": 2
+        },
+        "orbitalAudit": {
+          "everySec": 6,
+          "rTiles": 3,
+          "trackSec": 1.5,
+          "lockSec": 0.4,
+          "dmgPctMaxHp": 0.35
+        }
+      }
+    ]
+  },
+  "buildings": [
+    {
+      "id": "chip_fab",
+      "name": "Chip Fab",
+      "cost": {
+        "gold": 4000,
+        "oil": 10
+      },
+      "years": 1,
+      "effect": {
+        "siliconPerYear": 3
+      },
+      "requires": "sp_m2_sand"
+    },
+    {
+      "id": "solar_array",
+      "name": "Solar Array",
+      "cost": {
+        "gold": 3000,
+        "silicon": 15
+      },
+      "years": 1,
+      "effect": {
+        "researchGoldMult": 0.8
+      }
+    },
+    {
+      "id": "mission_control",
+      "name": "Mission Control",
+      "cost": {
+        "gold": 5000,
+        "silicon": 20
+      },
+      "years": 1,
+      "effect": {
+        "trForecast": true,
+        "raidWarningSec": 30
+      }
+    },
+    {
+      "id": "zero_g_gym",
+      "name": "Zero-G Gym",
+      "cost": {
+        "gold": 2500,
+        "silicon": 10
+      },
+      "years": 1,
+      "effect": {
+        "zeroGStaminaMult": 0.8
+      }
+    },
+    {
+      "id": "laser_grid",
+      "name": "Laser Fence",
+      "cost": {
+        "gold": 3500,
+        "silicon": 20
+      },
+      "years": 1,
+      "effect": {
+        "raidLevel": -1
+      }
+    },
+    {
+      "id": "launch_gantry",
+      "name": "Launch Gantry",
+      "cost": {
+        "gold": 12000,
+        "silicon": 60,
+        "coal": 20,
+        "iron": 20
+      },
+      "years": 3,
+      "effect": {
+        "hr": 25
+      },
+      "required": true
+    }
+  ],
+  "tech": [
+    {
+      "id": "sp_transistor_ethics",
+      "name": "Very Small Switches",
+      "branch": "core",
+      "cost": {
+        "gold": 2000,
+        "silicon": 5
+      },
+      "years": 1,
+      "requires": [],
+      "effect": {},
+      "desc": "We put a tiny on/off inside a rock. The rock now thinks. Sorry, rock."
+    },
+    {
+      "id": "sp_laser_pistol",
+      "name": "Laser Pistol",
+      "branch": "weapons",
+      "cost": {
+        "gold": 3000,
+        "silicon": 10
+      },
+      "years": 1,
+      "requires": [
+        "sp_transistor_ethics"
+      ],
+      "effect": {
+        "weapon": "laser_pistol",
+        "refundIfOwned": 0.5
+      },
+      "desc": "Light, but angry."
+    },
+    {
+      "id": "sp_laser_rifle",
+      "name": "Laser Rifle",
+      "branch": "weapons",
+      "cost": {
+        "gold": 7000,
+        "silicon": 25
+      },
+      "years": 2,
+      "requires": [
+        "sp_laser_pistol",
+        "building:chip_fab"
+      ],
+      "effect": {
+        "weapon": "laser_rifle"
+      },
+      "desc": "Like the pistol, but with commitment."
+    },
+    {
+      "id": "sp_energy_blade",
+      "name": "Energy Blade",
+      "branch": "weapons",
+      "cost": {
+        "gold": 6000,
+        "silicon": 20
+      },
+      "years": 2,
+      "requires": [
+        "sp_laser_pistol"
+      ],
+      "effect": {
+        "weapon": "energy_blade",
+        "refundIfOwned": 0.5
+      },
+      "desc": "A sword that hums. Please don't lick it."
+    },
+    {
+      "id": "sp_overclock_vents",
+      "name": "Polite Overclocking",
+      "branch": "weapons",
+      "cost": {
+        "gold": 5000,
+        "silicon": 15
+      },
+      "years": 1,
+      "requires": [
+        "sp_laser_rifle"
+      ],
+      "effect": {
+        "perfectVentDmgBonus": 0.4,
+        "ventTimeMult": 0.8
+      },
+      "desc": "It runs hotter. It also says thank you."
+    },
+    {
+      "id": "sp_mag_boots",
+      "name": "Mag Boots",
+      "branch": "mobility",
+      "cost": {
+        "gold": 3000,
+        "silicon": 10,
+        "iron": 10
+      },
+      "years": 1,
+      "requires": [
+        "sp_transistor_ethics"
+      ],
+      "effect": {
+        "magBoots": true
+      },
+      "desc": "Stick to your principles. And floors."
+    },
+    {
+      "id": "sp_thruster_pack",
+      "name": "Thruster Pack",
+      "branch": "mobility",
+      "cost": {
+        "gold": 6000,
+        "silicon": 20,
+        "oil": 15
+      },
+      "years": 2,
+      "requires": [
+        "sp_mag_boots"
+      ],
+      "effect": {
+        "jetDash": true,
+        "dodgeDistMult": 1.3,
+        "zeroGBoostMult": 1.2
+      },
+      "desc": "A backpack that is mostly explosion."
+    },
+    {
+      "id": "sp_deflector_field",
+      "name": "Personal Deflector",
+      "branch": "defense",
+      "cost": {
+        "gold": 8000,
+        "silicon": 30
+      },
+      "years": 2,
+      "requires": [
+        "sp_energy_blade"
+      ],
+      "effect": {
+        "blockAbsorbsLasers": true,
+        "absorbStaminaMult": 0.5
+      },
+      "desc": "A force field! It's like a hug that stops bullets."
+    },
+    {
+      "id": "sp_spacesuit_mk2",
+      "name": "Spacesuit Mk II",
+      "branch": "defense",
+      "cost": {
+        "gold": 5000,
+        "silicon": 15,
+        "iron": 10
+      },
+      "years": 1,
+      "requires": [
+        "sp_transistor_ethics"
+      ],
+      "effect": {
+        "upgrades": {
+          "hpBonus": 40,
+          "armor": 4
+        },
+        "resist": {
+          "laser": 0.85
+        }
+      },
+      "desc": "Now with a second layer, and a cup holder."
+    },
+    {
+      "id": "sp_satellite_uplink",
+      "name": "Satellite Uplink",
+      "branch": "intel",
+      "cost": {
+        "gold": 6000,
+        "silicon": 20
+      },
+      "years": 2,
+      "requires": [
+        "building:chip_fab"
+      ],
+      "effect": {
+        "revealMap": true,
+        "showHeatUnits": true,
+        "hackTurrets": true
+      },
+      "desc": "I can see everything now. I promise to use this for good, mostly."
+    },
+    {
+      "id": "sp_ion_engine",
+      "name": "Ion Engine",
+      "branch": "rocketry",
+      "cost": {
+        "gold": 10000,
+        "silicon": 40,
+        "coal": 20
+      },
+      "years": 3,
+      "requires": [
+        "sp_transistor_ethics",
+        "sp_m4_faithful"
+      ],
+      "effect": {
+        "hr": 5
+      },
+      "desc": "Pushes very gently, forever. Like a customer service email."
+    },
+    {
+      "id": "sp_heat_shield",
+      "name": "Heat Shield",
+      "branch": "rocketry",
+      "cost": {
+        "gold": 8000,
+        "silicon": 30,
+        "iron": 20
+      },
+      "years": 2,
+      "requires": [
+        "sp_ion_engine"
+      ],
+      "effect": {
+        "hr": 5,
+        "resist": {
+          "fire": 0.75
+        }
+      },
+      "desc": "Ceramic tiles. Like a bathroom, but for re-entry."
+    },
+    {
+      "id": "sp_life_support",
+      "name": "Life Support",
+      "branch": "rocketry",
+      "cost": {
+        "gold": 9000,
+        "silicon": 35,
+        "oil": 15
+      },
+      "years": 2,
+      "requires": [
+        "sp_ion_engine"
+      ],
+      "effect": {
+        "hr": 5,
+        "upgrades": {
+          "flaskBonus": 1
+        }
+      },
+      "desc": "Air, water, snacks. I don't need any of it, but my guests might."
+    },
+    {
+      "id": "sp_orbital_mechanics",
+      "name": "Orbital Mechanics",
+      "branch": "rocketry",
+      "cost": {
+        "gold": 12000,
+        "silicon": 40
+      },
+      "years": 3,
+      "requires": [
+        "sp_life_support",
+        "sp_heat_shield"
+      ],
+      "effect": {
+        "bossPlatformDriftMult": 0.7,
+        "zeroGTopSpeedMult": 1.15
+      },
+      "desc": "Falling, but sideways, fast enough to miss."
+    },
+    {
+      "id": "sp_xenite_spectroscopy",
+      "name": "Xenite Spectroscopy",
+      "branch": "bridge",
+      "cost": {
+        "gold": 15000,
+        "silicon": 50
+      },
+      "years": 3,
+      "requires": [
+        "sp_orbital_mechanics"
+      ],
+      "effect": {
+        "nextAge": {
+          "revealXenite": true,
+          "give": {
+            "xenite": 10
+          }
+        }
+      },
+      "desc": "Something out there glows purple. Probably fine."
+    }
+  ],
+  "weapons": [
+    {
+      "id": "laser_pistol",
+      "name": "Laser Pistol",
+      "age": 5,
+      "type": "ranged",
+      "dmg": 14,
+      "rate": 5,
+      "mag": 18,
+      "reserve": "infinite",
+      "ventSec": 1.2,
+      "projectile": {
+        "speed": 900,
+        "r": 4,
+        "color": "#2ec4b6",
+        "kind": "laser"
+      },
+      "zeroGRecoil": 15,
+      "desc": "Fires concentrated light. The light did not consent. Sorry, light."
+    },
+    {
+      "id": "laser_rifle",
+      "name": "Laser Rifle",
+      "age": 5,
+      "type": "ranged",
+      "dmg": 22,
+      "rate": 8,
+      "mag": 30,
+      "reserve": "infinite",
+      "ventSec": 1.8,
+      "projectile": {
+        "speed": 1200,
+        "r": 4,
+        "color": "#2ec4b6",
+        "kind": "laser"
+      },
+      "zeroGRecoil": 40,
+      "desc": "Like the pistol, but it's had a lot of coffee."
+    },
+    {
+      "id": "energy_blade",
+      "name": "Energy Blade",
+      "age": 5,
+      "type": "melee",
+      "dmg": 26,
+      "heavyDmg": 58,
+      "kind": "laser",
+      "parryWindow": 0.22,
+      "reflectsOnSwing": true,
+      "desc": "A sword with no metal in it. The blacksmiths are furious."
+    }
+  ],
+  "activeVent": {
+    "windowStart": 0.45,
+    "windowEnd": 0.6,
+    "bonusShots": 3,
+    "bonusDmg": 0.25,
+    "earlyPenaltySec": 0.4,
+    "overheatVentMult": 1.3
+  },
+  "reflect": {
+    "dmgMult": 2,
+    "poiseMult": 3,
+    "hitstop": 0.06,
+    "slowmo": {
+      "scale": 0.4,
+      "sec": 0.15,
+      "cooldownSec": 3
+    }
+  },
+  "zeroG": {
+    "frictionPerSec": 0.15,
+    "thrustAccel": 520,
+    "topSpeed": 300,
+    "thrustStaminaPerSec": 6,
+    "boost": {
+      "impulse": 480,
+      "iframes": 0.35,
+      "stamina": 25
+    },
+    "retroBrake": {
+      "sec": 0.25,
+      "stamina": 15
+    },
+    "wallKickWindow": 0.15,
+    "wallSplatDmg": 20,
+    "magBoots": {
+      "idleSec": 0.2,
+      "maxSpeed": 100
+    },
+    "airlock": {
+      "openSec": 3,
+      "rTiles": 5,
+      "pull": 400,
+      "graceSec": 2
+    },
+    "edgeWrap": {
+      "tumbleSec": 1,
+      "hpPct": 0.1
+    }
+  },
+  "enemies": [
+    {
+      "id": "security_bot",
+      "guard": true,
+      "hp": 120,
+      "poise": 40,
+      "armor": 6,
+      "speed": 85,
+      "resist": {
+        "laser": 0.8,
+        "blunt": 1.3
+      },
+      "drops": {
+        "gold": [
+          30,
+          60
+        ]
+      },
+      "moves": [
+        {
+          "id": "citation_bolt",
+          "tell": "gold",
+          "windup": 0.5,
+          "dmg": 22,
+          "projectile": {
+            "speed": 520,
+            "deflectable": true
+          },
+          "every3rd": {
+            "spread": 3,
+            "windup": 0.7
+          }
+        },
+        {
+          "id": "drawer_slam",
+          "tell": "red",
+          "windup": 0.35,
+          "dmg": 30,
+          "knock": 260,
+          "rangeTiles": 1.5
+        },
+        {
+          "id": "backup_request",
+          "tell": "teal",
+          "sec": 2,
+          "minHeatStars": 2,
+          "belowHpPct": 0.5
+        }
+      ],
+      "weakness": "heavy from behind = instant 1.5 s stagger"
+    },
+    {
+      "id": "rival_agent",
+      "hp": 150,
+      "poise": 55,
+      "armor": 3,
+      "speed": 150,
+      "drops": {
+        "gold": 80
+      },
+      "ai": {
+        "keepRangeTiles": [
+          4,
+          7
+        ],
+        "rollChance": 0.4,
+        "rollCooldown": 2,
+        "rollIframes": 0.3,
+        "flankPairs": true
+      },
+      "moves": [
+        {
+          "id": "double_tap",
+          "tell": "gold",
+          "windup": 0.4,
+          "dmg": 16,
+          "shots": 2,
+          "gap": 0.12,
+          "deflectable": true
+        },
+        {
+          "id": "baton_lunge",
+          "tell": "red",
+          "windup": 0.45,
+          "dmg": 34,
+          "distTiles": 4,
+          "recovery": 0.8,
+          "parryable": true
+        },
+        {
+          "id": "flashbang",
+          "tell": "teal",
+          "windup": 0.9,
+          "blindSec": 1.5,
+          "oncePerFight": true
+        }
+      ]
+    },
+    {
+      "id": "jetpack_trooper",
+      "hp": 110,
+      "poise": 30,
+      "armor": 2,
+      "speed": 200,
+      "flying": true,
+      "drops": {
+        "gold": 60
+      },
+      "moves": [
+        {
+          "id": "strafing_run",
+          "tell": "gold",
+          "windup": 0.7,
+          "dmg": 14,
+          "shots": 5,
+          "hoverAfterSec": 1.2
+        },
+        {
+          "id": "dive_bomb",
+          "tell": "red",
+          "windup": 0.8,
+          "dmg": 40,
+          "rTiles": 1.5,
+          "belowHpPct": 0.4,
+          "missStaggerSec": 2
+        }
+      ],
+      "weakness": "back hits within 60 deg x1.5; death spiral hits nearest enemy for 30"
+    },
+    {
+      "id": "sentry_turret",
+      "hp": 200,
+      "poise": null,
+      "armor": 10,
+      "speed": 0,
+      "resist": {
+        "laser": 0.5,
+        "explosion": 1.5,
+        "blunt": 1.2
+      },
+      "moves": [
+        {
+          "id": "sweep",
+          "tell": "teal",
+          "windup": 0.6,
+          "arcDeg": 120,
+          "sec": 2.5,
+          "lengthTiles": 9,
+          "width": 10,
+          "dmgPerTick": 18,
+          "tick": 0.2,
+          "deflectable": false
+        },
+        {
+          "id": "lock_on",
+          "tell": "gold",
+          "stillSec": 1,
+          "windup": 1.0,
+          "dmg": 45,
+          "deflectable": true,
+          "reflectKillsTurret": true
+        }
+      ],
+      "hackable": {
+        "requires": "sp_satellite_uplink",
+        "holdSec": 3,
+        "durationSec": 30
+      }
+    },
+    {
+      "id": "dragon_whelp",
+      "variant": "void",
+      "hp": 90,
+      "drops": {
+        "silicon": 2
+      },
+      "moves": [
+        {
+          "id": "cold_fire",
+          "tell": "teal",
+          "windup": 0.6,
+          "shape": "cone",
+          "slow": 0.4,
+          "slowSec": 2
+        }
+      ],
+      "nest": [
+        3,
+        5
+      ]
+    },
+    {
+      "id": "dragon_elder_space",
+      "proposed": true,
+      "fallback": "wyvern",
+      "fallbackHpMult": 3,
+      "name": "Astrowyrm",
+      "hp": 2400,
+      "poise": 200,
+      "phases": [
+        {
+          "until": 0.5,
+          "moves": [
+            "tail_sweep:red:0.6",
+            "wing_gust:teal:0.8:push4",
+            "cheek_swell:gold:every20s:hit6in4s=stagger3s"
+          ]
+        },
+        {
+          "until": 0,
+          "moves": [
+            "exhale_beam:rotating:6s",
+            "tail_sweep"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "faithful_zealot",
+      "proposed": true,
+      "fallback": "peasant_mob",
+      "fallbackOpts": {
+        "skin": "faithful"
+      },
+      "groupChargeEverySec": 10
+    },
+    {
+      "id": "archive_clerk",
+      "proposed": true,
+      "fallback": "rival_agent",
+      "fallbackOpts": {
+        "skin": "clerk"
+      },
+      "moves": [
+        "stamp_throw:gold:deflectable"
+      ],
+      "fleeAtHpPct": 0.5
+    }
+  ],
+  "boss": {
+    "id": "rival_rocket",
+    "name": "The Heirloom",
+    "pilot": "percival",
+    "hp": 6000,
+    "cameraZoom": 0.8,
+    "phases": [
+      {
+        "id": "gantry",
+        "hp": 2200,
+        "weakPoints": [
+          {
+            "id": "umbilical_l",
+            "hp": 300
+          },
+          {
+            "id": "umbilical_r",
+            "hp": 300
+          }
+        ],
+        "bothUmbilicalsStaggerSec": 4,
+        "moves": [
+          {
+            "id": "heraldic_laser_sweep",
+            "tell": "teal",
+            "windup": 0.8,
+            "arcDeg": 140,
+            "lengthTiles": 9,
+            "dmg": 38,
+            "recovery": 1.0
+          },
+          {
+            "id": "ancestral_stomp",
+            "tell": "red",
+            "windup": 0.7,
+            "rTiles": 4,
+            "dmg": 45,
+            "knock": 300,
+            "exposedSec": 1.2,
+            "exposedMult": 1.5
+          },
+          {
+            "id": "missile_volley",
+            "tell": "red",
+            "windup": 1.2,
+            "count": 6,
+            "rTiles": 1.5,
+            "dmg": 40,
+            "shootable": true
+          },
+          {
+            "id": "portcullis_bolt",
+            "tell": "gold",
+            "windup": 0.6,
+            "dmg": 50,
+            "speed": 420,
+            "deflectable": true,
+            "reflectDmg": 150,
+            "reflectStaggerSec": 2,
+            "pairedBelowHpPct": 0.8,
+            "pairGap": 0.4
+          },
+          {
+            "id": "taunt",
+            "freeSec": 1.5
+          }
+        ],
+        "pattern": [
+          "heraldic_laser_sweep",
+          "ancestral_stomp",
+          [
+            "missile_volley",
+            "portcullis_bolt"
+          ]
+        ]
+      },
+      {
+        "id": "ignition",
+        "hp": 1600,
+        "countdownSec": 30,
+        "cameraZoom": 0.7,
+        "shake": 2,
+        "moves": [
+          {
+            "id": "thruster_charge",
+            "tell": "red",
+            "windup": 0.8,
+            "dmg": 55,
+            "fireTrail": {
+              "sec": 6,
+              "dmgPerTick": 10,
+              "tick": 0.25
+            },
+            "teeterSec": 2
+          },
+          {
+            "id": "gantry_laser_grid",
+            "tell": "teal",
+            "windup": 1.0,
+            "activeSec": 0.6,
+            "dmg": 40,
+            "cooldown": 1.2
+          },
+          {
+            "id": "family_tree",
+            "summon": {
+              "jetpack_trooper": 2
+            },
+            "atHpPct": [
+              0.55,
+              0.45
+            ],
+            "flaskDropChance": 0.3
+          },
+          {
+            "id": "ignition_burst",
+            "tell": "red",
+            "windup": 1.0,
+            "onCountZero": true,
+            "safe": [
+              "bridges",
+              "blast_shadow"
+            ],
+            "overheatSec": 3,
+            "overheatMult": 1.5
+          }
+        ]
+      },
+      {
+        "id": "orbit",
+        "hp": 2200,
+        "zeroG": true,
+        "platforms": 6,
+        "platformSize": [
+          3,
+          5
+        ],
+        "moves": [
+          {
+            "id": "recoil_cannon",
+            "tell": "gold",
+            "windup": 0.7,
+            "dmg": 60,
+            "deflectable": true,
+            "reflectDmg": 200,
+            "reflectTumbleSec": 2.5
+          },
+          {
+            "id": "debris_fling",
+            "tell": "teal",
+            "windup": 1.0,
+            "dmg": 45,
+            "rTiles": 1.5,
+            "becomesPlatformSec": 8
+          },
+          {
+            "id": "spiral_thrusters",
+            "tell": "red",
+            "windup": 0.9,
+            "beams": 4,
+            "sec": 3,
+            "dmgPerTick": 30,
+            "safeInnerRTiles": 2,
+            "dizzySec": 1.5
+          },
+          {
+            "id": "orbital_laser",
+            "tell": "red",
+            "strikes": 3,
+            "when": "chase or hp<15%"
+          },
+          {
+            "id": "family_portrait",
+            "atHpPct": 0.1,
+            "pauseSec": 2,
+            "tell": "gold",
+            "bolts": 5,
+            "deflectable": true
+          }
+        ]
+      }
+    ],
+    "reward": {
+      "gold": 15000,
+      "silicon": 40,
+      "item": "orbital_charter",
+      "weapon": "laser_rifle",
+      "flags": [
+        "boss_rival_rocket",
+        "sp_charter_won",
+        "sp_percival_escaped"
+      ]
+    }
+  },
+  "clock": {
+    "crime": 0.5,
+    "death": 0.5,
+    "building": 1,
+    "gantry": 3,
+    "chasePenalty": 5,
+    "targets": {
+      "speedrun": 2015,
+      "good": 2030,
+      "average": 2040,
+      "slow": 2065,
+      "cap": 2100
+    }
+  },
+  "pacingMinutes": {
+    "firstTime": {
+      "m1": 15,
+      "m2to4": 75,
+      "m5": 20,
+      "m6to7": 45,
+      "crimesRaids": 60,
+      "boss": 25,
+      "side": [
+        60,
+        90
+      ]
+    },
+    "speedrun": {
+      "m1": 4,
+      "m2to4": 12,
+      "m5": 4,
+      "m6to7": 8,
+      "crimesRaids": 6,
+      "boss": 5,
+      "side": 0
+    }
+  },
+  "shop": {
+    "id": "mox",
+    "items": [
+      {
+        "id": "grenade",
+        "qty": 3,
+        "gold": 600
+      },
+      {
+        "id": "flask_refill",
+        "gold": 400
+      },
+      {
+        "id": "moon_rock_genuine",
+        "gold": 1,
+        "desc": "100% guaranteed to be a rock."
+      }
+    ],
+    "buys": {
+      "stolen_satellite": 2500
+    }
+  },
+  "handoffFlags": [
+    "boss_rival_rocket",
+    "sp_charter_won",
+    "sp_chase_ending",
+    "sp_wren_recruited",
+    "sp_faithful_allied",
+    "sp_local404",
+    "sp_banbury",
+    "sp_gary_hired",
+    "sp_percival_escaped",
+    "sp_spam_signal"
+  ]
+}
