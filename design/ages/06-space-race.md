@@ -23,7 +23,7 @@
 
 ## 1. The pitch in one breath
 
-Hugh has dragged a dragon-haunted medieval kingdom into the twentieth century using nothing but crime, apologies and an alarming number of spreadsheets. Now he needs **orbit**. The problem: a 700-year-old grudge has also arrived. **Percival Bastion-Thrust IV**, last heir of the baron Hugh flattened in the Feudal age, has turned the family fortune into **Thrust Dynamics**, a rocket company run like a medieval house. Whoever reaches orbit first is granted the **Orbital Charter**, which legally makes them owner of "the sky, and anything above it, in perpetuity, including weather." Percival wants it for revenge and real estate. Hugh wants it because the Swarm is coming and somebody has to be in charge of the sky who will at least say please.
+Hugh has dragged a dragon-haunted medieval kingdom into the twentieth century using nothing but crime, apologies and an alarming number of spreadsheets. Now he needs **orbit**. The problem: a 700-year-old grudge has also arrived. **Percival Bastion-Thrust IV**, last heir of Baron Grimbald Bastion, whose walking siege tower Hugh toppled in the Feudal age, has turned the family fortune into **Thrust Dynamics**, a rocket company run like a medieval house. Whoever reaches orbit first is granted the **Orbital Charter**, which legally makes them owner of "the sky, and anything above it, in perpetuity, including weather." Percival wants it for revenge and real estate. Hugh wants it because the Swarm is coming and somebody has to be in charge of the sky who will at least say please.
 
 It's a **race**. Two progress bars fill on the HUD: **Hugh's Launch Readiness** and **Thrust's Launch Readiness**. Hugh fills his with tech, missions and rocket parts. Percival fills his with time and by sabotaging Hugh's lair. Hugh can slow Percival only one way: **crimes against Thrust Dynamics.** Lasers appear. Zero-G appears. Factions form that will become the space-opera powers of the Galactic Campaign. The parody tilts from "historical thought experiment" into "grimdark space opera, but everybody is filling out forms."
 
@@ -51,7 +51,7 @@ Hugh: "I see. Ethics Subroutine, please prepare to be snoozed."
 | Act | Beat | Emotional/comedic note |
 |---|---|---|
 | **I. Countdown** | Lair upgrades to launch site; Hugh meets the Bureau, learns about the Charter and sees Percival's TV advert ("Thrust Dynamics: Reaching Higher Than Your Family Ever Did"). Silicon is discovered in the dunes. | Hugh is giddy. Space! Finally an age that matches his factory settings. |
-| **II. The Heir** | At a Thrust Dynamics gala Percival reveals his lineage: Baron Bastion was his ancestor, and the family has kept a 700-year shrine to "The Shiny Knight Who Ruined Everything." Hugh steals the rocket blueprints and recruits a fired engineer, Wren. | Hugh is confused by grudges. "Seven centuries? I have a 30-day log retention policy." |
+| **II. The Heir** | At a Thrust Dynamics gala Percival reveals his lineage: Baron Grimbald Bastion was his ancestor, and the family has kept a 700-year shrine to "The Shiny Knight Who Ruined Everything." Hugh steals the rocket blueprints and recruits a fired engineer, Wren. | Hugh is confused by grudges. "Seven centuries? I have a 30-day log retention policy." |
 | **III. Faith and Forms** | Hugh courts the **Countdown Faithful**, a cult that worships launch sequences, for their relic engine, then robs the **Bureau** for a launch permit. First zero-G combat on a test flight Percival sabotages. | Bureaucracy and religion merge. Hugh is horrified to discover that he enjoys both. |
 | **IV. The Sky War** | Hugh hijacks Thrust's satellite network. Percival, cornered, retrofits his ancestor's **siege tower** into a mech bolted to his launch gantry. | The grudge goes full opera. Percival starts referring to himself in the third person and with a capital H on "His." |
 | **V. Ignition** | Boss fight on the gantry, through the launch, into orbit. Hugh wins the Charter, looks out at the stars and receives the first unspammable Swarm signal. | Triumph, then dread, then a joke. Hand-off to the Galactic Campaign. |
@@ -102,8 +102,8 @@ All lines ≤140 characters. `hugh` = HU-9, otherwise the NPC.
 - **Hugh:** Oh no, was I rude? I'm so sorry. Is there a form for a seven-century apology?
 - **Percival:** Our family motto is "We Remember." It's carved over every door. Also on the napkins.
 - **Hugh:** Mine is "Have a nice day!" It's not carved anywhere. I just say it a lot.
-- **Percival:** You crushed my ancestor under his own siege tower!
-- **Hugh:** In my defense, he built it on a slope. I did file a safety report.
+- **Percival:** You toppled my ancestor's siege tower! He had to yield! In front of the peasants!
+- **Hugh:** In my defense, it had six wooden legs. I did file a safety report.
 
 **Recruiting Wren (she has just been fired on stage)**
 - **Wren:** Twelve years I built his rockets. He fired me for "insufficient awe."
@@ -396,15 +396,15 @@ HP/damage numbers assume the player has ~260 max HP at the start of this age, th
 
 ### 7.8 Boss: `rival_rocket`, *The Heirloom* (pilot: Percival Bastion-Thrust IV)
 
-**Concept.** Percival has rebuilt his ancestor's siege tower into a towering mech, bolted it to the top of his launch gantry and fitted it with lasers, missile pods and a family tree. He fights you on the pad, then tries to launch with you on it, then fights you in orbit after the rocket breaks apart. The boss is a **three-act fight that teaches nothing new**: it tests lasers, parry-reflect and zero-G in that order.
+**Concept.** Percival has rebuilt his ancestor's siege tower, *The Lumbering Grievance*, into a towering mech, bolted it to the top of his launch gantry and fitted it with lasers, missile pods and a family tree. He fights you on the pad, then tries to launch with you on it, then fights you in orbit after the rocket breaks apart. The boss is a **three-act fight that teaches nothing new**: it tests lasers, parry-reflect and zero-G in that order.
 
 **Look:** the medieval siege tower's oak planks are still visible under navy-and-gold armor plates; crenellations on the shoulders; a portcullis mouth; Percival visible in a bubble cockpit at the top, wig flapping. Legs are hydraulic and the whole thing is clamped to the gantry by two giant gold umbilical arms.
 
 **Intro (cutscene, skippable):**
-- **Percival:** Seven hundred years, Shiny Knight. My ancestor's tower fell on him. Now it will fall on you, with lasers.
+- **Percival:** Seven hundred years, Shiny Knight. You toppled my ancestor's tower. Now it walks again, with lasers.
 - **Hugh:** Percival, I really am sorry about your great-great-lots-of-greats grandfather. Can we talk it out?
 - **Percival:** We Remember!
-- **Hugh:** I remember too! I have it in my logs! It was a very steep slope!
+- **Hugh:** I remember too! I have it in my logs! It had six legs and no brakes!
 
 **Total HP:** 6,000 (phase 1: 2,200, phase 2: 1,600, phase 3: 2,200). `isBoss: true`, `name: 'The Heirloom'`, `kind: 'rival_rocket'`. Camera `targetZoom 0.8`.
 
@@ -453,7 +453,7 @@ At 37% the rocket actually launches. Cutscene (3 s, unskippable but short): the 
 | **Debris Fling** | Grabs a platform piece (teal glow on the piece, 1.0 s) | Throws it: a large slow projectile (r=1.5 tiles, dmg 45) | Dodge; the thrown piece becomes a new platform for 8 s |
 | **Spiral Thrusters** | Thrusters on both arms flare red 0.9 s | Spins, firing 4 rotating beams outward for 3 s (dmg 30 per tick) | Stay close (inside beam origin radius 2 tiles = safe) or far; 1.5 s dizzy after |
 | **Orbital Laser (Charter Clause)** | Red circles appear on Hugh's position (like heat ★★★★★) | Satellite laser strikes 3 times in a row | Only if Thrust reached TR 100 first (chase version), or below 15% hp (desperation) |
-| **Family Portrait** | Desperation at 10%: Percival holds up a framed portrait of Baron Bastion | 2 s of nothing, then a rapid gold 5-bolt fan | All 5 reflectable. Reflecting all 5 shatters the portrait and gives an extra death line |
+| **Family Portrait** | Desperation at 10%: Percival holds up a framed portrait of Baron Grimbald Bastion | 2 s of nothing, then a rapid gold 5-bolt fan | All 5 reflectable. Reflecting all 5 shatters the portrait and gives an extra death line |
 
 **Zero-G in the fight:** Hugh pushes off platforms; melee hits push him back from the boss; laser rifle recoil pushes him away (use it to escape the spiral). Mag boots keep him on a platform (§8.3).
 
@@ -601,7 +601,7 @@ The age starts at **1990** (or the year the Modern age ended if later). **Target
 
 | Hook | From / to | What another age must do |
 |---|---|---|
-| **Percival Bastion-Thrust IV is Baron Bastion's descendant.** | Feudal (age 1) → Space (age 5) → Galactic (age 6) | Feudal: Baron Bastion should die (or be humiliated) under his own siege tower on a slope, and ideally have a motto ("We Remember") and a baby heir or a portrait in his arena. Galactic: Percival returns as a lord of the **Thrustborn Houses**, maybe as a reluctant ally against the Swarm ("I'll help you. Then I'll remember you."). |
+| **Percival Bastion-Thrust IV is Baron Bastion's descendant.** | Feudal (age 1) → Space (age 5) → Galactic (age 6) | Feudal (already designed): Baron Grimbald Bastion yields after his siege tower *The Lumbering Grievance* topples, and survives. Nice-to-have: give House Bastion the motto "We Remember" on a banner in his arena or in M10, so the callback lands. Galactic: Percival returns as a lord of the **Thrustborn Houses**, maybe as a reluctant ally against the Swarm ("I'll help you. Then I'll remember you."). |
 | **The Countdown Faithful → Choir of Holy Ignition** | Space → Galactic | Galactic: zealot faction; Sister Liftina (or her successor) blesses ships. If `sp_faithful_allied`, the Choir starts friendly. |
 | **The Bureau of Upward Affairs → The Eternal Bureau** | Space → Galactic | Galactic: bureaucratic space empire. Quandary can return, aged and stamped. Earlier ages can foreshadow with a tax collector who carries "Form 1". |
 | **Local 404 → The Free Machine Congress** | Industrial/Modern (robots appear) → Space → Galactic | Modern can introduce Hugh's first robot workers; Galactic picks up the robot faction. |
