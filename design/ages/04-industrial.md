@@ -211,6 +211,7 @@ Every mission has: id, prerequisites, location (anchor), steps, reward, the new 
   2. A 4-minute departure timer starts. Rob 5 cars (strongbox interactions of 4 s each, interruptible). Gall gunslingers pour out of the guard car; constables arrive at 2 min.
   3. The strongboxes are lead bricks painted gold. The real reserve is on the Matron, which thunders past on the parallel track, Prudence waving from the cab.
   4. Hugh hops a handcar back to town.
+- **Combat spec note:** after the alarm the train gets under way, so the later car robberies happen on a moving train (see `design/combat/04-industrial.md`). The decoy reveal and handcar escape still apply.
 - **Reward:** 900 gold (the guards' payroll was real), `rifle` blueprint (tease for Modern; see Weapons), +2 years, unlocks the Roundhouse `boss_gate`.
 - **Lines:**
   - **HUGH (telegraph):** STOP. LINE BLOCKED. STOP. PLEASE ALSO STOP. STOP.
@@ -320,6 +321,9 @@ The lair becomes a **disused pumping station**: brick hall, a giant beam engine 
 
 ## 4. Combat in the Smoggening: the shift to gunplay
 
+> **Superseded for build numbers:** Gunplay controls, weapon numbers and the parry/reload/cover rules below are the original proposal. The combat spec [`design/combat/04-industrial.md`](../combat/04-industrial.md) is the source of truth here; its section 12 lists every difference from this doc.
+
+
 ### 4.1 Design goals
 
 1. **Guns feel heavy and decisive, not spammy.** Six shots is a lot. Reloading is a moment of danger and of skill.
@@ -395,6 +399,9 @@ Canon ids only. Numbers are suggestions for the combat builder; tune freely.
 ---
 
 ## 5. Boss: the Iron Matron (`iron_matron`)
+
+> **Superseded for build numbers:** The fight now starts in the Grand Roundhouse, then the Matron bursts out onto the main line and the rest is fought on the moving train. It still ends with the emergency brake, the boiler blowing and the oil-gusher epilogue (`ind_epilogue`), so the story beats below are unchanged. The combat spec [`design/combat/04-industrial.md`](../combat/04-industrial.md) is the source of truth here; its section 12 lists every difference from this doc.
+
 
 **Concept:** Prudence Gall's armoured flagship locomotive, a riveted iron beast with a cowcatcher like a jaw and a smokestack like a top hat, plus a coal tender and an armoured gun car. Prudence drives it. The fight is in the **Grand Roundhouse**: a round brick depot with a **turntable** in the middle and a **ring of track** around the inside.
 
@@ -494,7 +501,7 @@ Each crime has a site prop at its anchor. Starting the crime emits `crime:starte
 | id | Name | Anchor | Unlock | Mechanic | Duration | Base reward | Heat | Cooldown |
 |---|---|---|---|---|---|---|---|---|
 | `coal_barge` | Coal Lifting | `crime_1` (Brinewharf) | M1 | Barges moor for 60 s. Carry coal sacks (interact, 1.5 s each, Hugh moves at ×0.7 while carrying) from barge to a cart. 2 dock watchmen patrol; fog hides you if you stay > 160 px away. Alarm = 3 constables. | ~2 min | 120 gold + 12 coal (+2 coal per extra sack, max 10 sacks) | +8 | 4 min |
-| `payroll_wagon` | Payroll Ambush | `crime_2` (Cinderyards road) | M3 | An armoured steam-wagon rolls along a fixed route. Stop it: shoot its 2 wheel boilers (or dynamite the road). 3 guards (`gunslinger`) defend; then crack the strongbox (4 s channel). | ~2.5 min | 350 gold | +18 | 6 min |
+| `payroll_wagon` | Payroll Ambush | `crime_2` (Cinderyards road) | M3 | An armoured steam-wagon rolls along a fixed route. Stop it: shoot its 2 wheel boilers (or dynamite the road). 3 guards (`gunslinger`) defend; then crack the strongbox (4 s channel). The combat spec plays this as a short moving train instead; follow it. | ~2.5 min | 350 gold | +18 | 6 min |
 | `tonic_hustle` | Dr. Hugh's Electric Tonic | `crime_3` (Brinewharf market) | M2 | Fraud: Hugh sells bottled batteries as tonic. A crowd gathers (up to 10 NPCs). **Pitch minigame:** pick 1 of 3 lines per round over 4 rounds; each NPC type likes different lines (gullible, sceptic, toff). Doubt meter fills on bad picks; at full, the crowd turns into a `peasant_mob`-style rush and a constable arrives. | ~1.5 min | 80–260 gold (by crowd belief) | +5 (+15 if exposed) | 3 min |
 | `picket_line` | Unauthorised Picket | `crime_4` (Millrow) | M4 | Soapbox defence: Solidarity meter fills over 75 s while you stay within 80 px of the box. 3 waves of Gall goons (`steam_brute` + `gunslinger`) try to scatter workers (each worker scared off slows the meter 10%). | 75 s | 300 gold + union rep | +14 | 7 min |
 | `patent_raid` | Patent Theft | `crime_5` (Gentry Heights) | M5 | Stealth-preferred: steal blueprints from a toff inventor's study. Guards have view cones (90°, 220 px). Unseen = full reward + a **blueprint** (−15% cost on a random unresearched tech). Seen = fight, half reward. | ~2 min | 200 gold + blueprint (if unseen) | +10 (+20 if seen) | 8 min |
@@ -586,6 +593,9 @@ Heat is 0–100 shown as a **newspaper headline** in the HUD corner (instead of 
 ---
 
 ## 8. Enemies
+
+> **Superseded for build numbers:** Enemy stats, moves and tells below are the original proposal. The combat spec [`design/combat/04-industrial.md`](../combat/04-industrial.md) is the source of truth here; its section 12 lists every difference from this doc.
+
 
 Canon ids: `constable` (guard), `gunslinger`, `steam_brute`, `urchin_gang`. Variants are **the same id with `opts.variant`** so no new registry ids are needed (see Requests). Plus `dragon_whelp` (cross-age) and one optional dragon.
 
@@ -760,6 +770,9 @@ Numbers are base values. Strings follow the tone guide (≤ 140 chars).
 
 ### 14.2 Enemies
 
+> **Superseded for build numbers:** The enemy table below is the original proposal. The combat spec [`design/combat/04-industrial.md`](../combat/04-industrial.md) is the source of truth here; its section 12 lists every difference from this doc.
+
+
 ```json
 [
   { "id": "constable", "age": 3, "guard": true, "name": "Constable", "hp": 90, "poise": 50, "speed": 135, "armor": 1, "resist": {}, "loot": { "gold": [8, 15], "ammo": { "revolver": 6, "chance": 0.2 } },
@@ -806,6 +819,9 @@ Numbers are base values. Strings follow the tone guide (≤ 140 chars).
 ```
 
 ### 14.3 Boss
+
+> **Superseded for build numbers:** The boss table below describes the original roundhouse-only version. The combat spec [`design/combat/04-industrial.md`](../combat/04-industrial.md) is the source of truth here; its section 12 lists every difference from this doc.
+
 
 ```json
 { "id": "iron_matron", "age": 3, "name": "The Iron Matron & Prudence Gall", "hp": 3600, "phases": [1.0, 0.65, 0.30], "camZoom": 0.8,
