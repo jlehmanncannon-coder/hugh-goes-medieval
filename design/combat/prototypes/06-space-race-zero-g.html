@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Space Race combat feel prototype (zero-G)</title>
+<style>
+  html,body{margin:0;height:100%;background:#0c0a18;color:#fff4dc;font:14px/1.35 system-ui,sans-serif;overflow:hidden}
+  canvas{display:block;margin:0 auto;cursor:crosshair}
+  #help{position:fixed;left:10px;bottom:8px;max-width:560px;background:#2a2140cc;border:2px solid #1b1426;border-radius:8px;padding:8px 10px;font-size:12px}
+  #help b{color:#2ec4b6}
+  #help.hide{display:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="help">
+  <b>Space Race combat prototype</b> (design/combat/06-space-race.md). Numbers come from the doc.<br>
+  <b>WASD</b> move / thrust (fuel) · <b>Space</b> dodge: Burst with a direction, Retro with none (1G: jet-hop) ·
+  <b>LMB</b> laser pistol (heat) · <b>R</b> Vent: dumps heat as a dash + plume (55–75 heat = Perfect Vent) ·
+  <b>F</b> blade light (deflects bolts) · <b>K</b> hold/release: Comet Lunge · <b>RMB</b> block; hold on a wall = Brace; tap just before hitting a wall = Perfect Dock ·
+  <b>Shift</b> (0G) / <b>Shift+RMB</b> (1G) Courtesy Cable: hold to stay attached, release to slingshot · <b>K while cabled to a light enemy</b>: Spin-Throw ·
+  <b>G</b> Gravity Breaker (1G ⇄ 0G) · <b>N</b> respawn enemies · <b>H</b> hide help
+</div>
+<script>
+'use strict';
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const W = 1200, H = 760;
+let scale = 1;
+function fit(){ scale = Math.min(innerWidth / W, innerHeight / H); cv.width = W * scale * devicePixelRatio; cv.height = H * scale * devicePixelRatio; cv.style.width = W*scale+'px'; cv.style.height = H*scale+'px'; }
+addEventListener('resize', fit); fit();
+
+// ---------- tuning (mirrors the JSON in the doc) ----------
+const TUNE = {
+  friction1G: 10, friction0G: 0.15, walk: 150, sprint: 230,
+  thrustAccel: 300, thrustFuel: 16, softCap: 420, hardCap: 900,
+  burst: 320, burstFuel: 20, burstSta: 15, burstIF: 0.22,
+  retroFuel: 15, retroSta: 10, retroIF: 0.12,
+  hopFuel: 15, hopSta: 20, hopIF: 0.32,
+  fuelRegen: 22, fuelRegenBraced: 70, fuelDelay: 0.6,
+  staRegen: 45, staDelay: 0.5,
+  splatMin: 220, splatDmgK: 0.12, splatPoiseK: 0.15, splatStaggerAt: 380, hughSplatMin: 300, dockWindow: 0.15,
+  cableRange: 280, cableSpeed: 1400, cableCd: 0.4, cableSta: 10, yank0G: 600, yank1G: 380, pullToHeavy: 500, zip: 520, slingBonus: 1.15, throwSpeed: 520,
+  pistol: { dmg: 11, poise: 6, interval: 0.15, speed: 1100, heat: 6, recoil: 14 },
+  heatBleedAir: 45, heatBleedVac: 8, heatBleedBraced: 20, heatDelay: 0.5,
+  ventK0G: 2.4, ventK1G: 1.2, ventMax: 240, ventSweet: [55, 75], coolHead: 4,
+  blade: { dmg: 14, poise: 10, arc: 1.92, r: 46, sta: 10, startup: 0.1, active: 0.08, recovery: 0.22 },
+  lunge: { minCharge: 0.28, maxCharge: 0.6, dmg: [30, 48], poise: [35, 60], sta: 25, fuel: 20, impulse: [260, 460], dash1G: 140 },
+};
+
+// ---------- level ----------
+const walls = [
+  {x:0,y:0,w:W,h:24},{x:0,y:H-24,w:W,h:24},{x:0,y:0,w:24,h:H},{x:W-24,y:0,w:24,h:H},
+  {x:280,y:180,w:160,h:40},{x:760,y:540,w:160,h:40},{x:560,y:330,w:80,h:100},{x:960,y:140,w:40,h:180},{x:200,y:520,w:40,h:150},
+];
+const antennas = [{x:450,y:560},{x:760,y:220},{x:1040,y:520},{x:140,y:300}];
+let gravity = 0; // start in zero-G: it's the point of the prototype
+
+// ---------- input ----------
+const keys = {}, pressedQ = {}; let mouse = {x:600,y:380,l:false,r:false}; const rmbAt = {t:-9};
+addEventListener('keydown', e => { if (!keys[e.code]) pressedQ[e.code] = true; keys[e.code] = true; if (['Space','Tab'].includes(e.code)) e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.code] = false; });
+cv.addEventListener('mousemove', e => { const b = cv.getBoundingClientRect(); mouse.x = (e.clientX - b.left) / scale; mouse.y = (e.clientY - b.top) / scale; });
+cv.addEventListener('mousedown', e => { if (e.button === 0) mouse.l = true; if (e.button === 2) { mouse.r = true; rmbAt.t = now; } });
+addEventListener('mouseup', e => { if (e.button === 0) mouse.l = false; if (e.button === 2) mouse.r = false; });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+const pressed = c => { if (pressedQ[c]) { pressedQ[c] = false; return true; } return false; };
+
+// ---------- helpers ----------
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+const lerp = (a,b,t) => a + (b-a)*t;
+const hyp = Math.hypot;
+let now = 0, hitstop = 0, shakeA = 0, shakeT = 0;
+const floats = [], parts = [], bolts = [], dents = [];
+function floatText(x,y,t,c='#fff',s=16){ floats.push({x,y,t:String(t),c,s,life:1}); }
+function shake(a,t){ shakeA = Math.max(shakeA,a); shakeT = Math.max(shakeT,t); }
+function burstParts(x,y,c,n=10,sp=160){ for(let i=0;i<n;i++){ const a=Math.random()*6.28, v=sp*(.3+Math.random()); parts.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,life:.5+Math.random()*.4,c}); } }
+let barkT = 0, barkText = '';
+const BARKS = {
+  splat:["That wall was load-bearing. Now it's you-bearing.","Sorry! Inertia is not a choice.","I'd like to apologize on behalf of momentum."],
+  throw:["Whee! (Sorry.)","Returning you to sender.","You're my favorite projectile."],
+  dock:["Docking successful. Please mind the gap.","Stuck the landing. Magnetically."],
+  lost:["I've been informed that space is big."],
+  pinwheel:["I'm experiencing unexpected thermal enthusiasm.","Is it hot in here or is it just my entire chassis?"],
+  vent:["Excuse me.","Pardon my exhaust."],
+  gflip:["I have turned off gravity. You're welcome, physics.","Down is now a matter of opinion."],
+  gon:["Gravity restored. Please remain seated."],
+  empty:["Fuel at zero percent. I'm now a very expensive rock."],
+};
+const barkCd = {};
+function bark(k, force){ if (!force && (barkCd[k]||0) > now) return; barkCd[k] = now + 6; const a = BARKS[k]; barkText = a[Math.floor(Math.random()*a.length)]; barkT = 2.6; }
+
+// circle vs rect: push out; returns normal and pre-impact normal speed
+function collideWalls(e){
+  let hit = null;
+  for (const w of walls){
+    const nx = clamp(e.x, w.x, w.x+w.w), ny = clamp(e.y, w.y, w.y+w.h);
+    const dx = e.x-nx, dy = e.y-ny, d = hyp(dx,dy);
+    if (d < e.r){
+      let nX, nY;
+      if (d > 0.001){ nX = dx/d; nY = dy/d; } else { nX = 0; nY = -1; }
+      e.x = nx + nX*e.r; e.y = ny + nY*e.r;
+      const vn = e.vx*nX + e.vy*nY;
+      if (vn < 0){
+        const speed = hyp(e.vx, e.vy);
+        hit = {nX, nY, speed, vn:-vn, px:nx, py:ny};
+        const rest = e.restitution ?? 0.35;
+        e.vx -= (1+rest)*vn*nX; e.vy -= (1+rest)*vn*nY;
+      }
+    }
+  }
+  return hit;
+}
+function nearWall(e, pad){
+  let best = null;
+  for (const w of walls){
+    const nx = clamp(e.x, w.x, w.x+w.w), ny = clamp(e.y, w.y, w.y+w.h);
+    const d = hyp(e.x-nx, e.y-ny);
+    if (d <= e.r + pad && (!best || d < best.d)) best = {d, nX:(e.x-nx)/(d||1), nY:(e.y-ny)/(d||1)};
+  }
+  return best;
+}
+function rayWall(x,y,dx,dy,max){
+  for (let t=0;t<=max;t+=6){ const px=x+dx*t, py=y+dy*t; for(const w of walls) if(px>=w.x&&px<=w.x+w.w&&py>=w.y&&py<=w.y+w.h) return {x:px,y:py,t}; }
+  return null;
+}
+
+// ---------- actors ----------
+const P = { x:600,y:640,vx:0,vy:0,r:14,mass:1, hp:100,maxHp:100, sta:100,staT:0, fuel:100,fuelT:0, heat:0,heatT:0, face:0,
+  braced:null, iframes:0, hopZ:0, fireCd:0, overheatT:0, pinwheelT:0, coolT:0, ventCd:0,
+  atk:null, combo:0, lungeCharge:-1, lungeT:0, lungeSet:null, cable:null, cableCd:0, throwT:0, throwE:null, flash:0, lastWallHitT:-9 };
+let enemies = [];
+function spawnEnemies(){
+  enemies = [
+    mk('trooper', 300, 400), mk('trooper', 880, 300), mk('trooper', 700, 160),
+    mk('bot', 400, 660), mk('bot', 1050, 650),
+  ];
+}
+function mk(kind, x, y){
+  const isBot = kind === 'bot';
+  return { kind, x, y, vx:(Math.random()-.5)*60, vy:(Math.random()-.5)*60, r: isBot?17:13, mass: isBot?1.6:0.8,
+    hp: isBot?70:45, maxHp: isBot?70:45, poise: isBot?40:20, maxPoise: isBot?40:20, stagger:0, flash:0, squash:0,
+    magBraced: isBot, tell:0, shootCd: 1.5+Math.random()*2, dead:false, restitution:0.35 };
+}
+spawnEnemies();
+
+function gAt(){ return gravity; }
+function closingSpeed(a, b){ const dx=b.x-a.x, dy=b.y-a.y, d=hyp(dx,dy)||1; return Math.max(0, ((a.vx-b.vx)*dx + (a.vy-b.vy)*dy)/d); }
+function momentumMult(cl){ return { dmg: 1 + clamp(cl/400, 0, .75), poise: 1 + clamp(cl/250, 0, 1.2), comet: cl >= 300 }; }
+
+function damageEnemy(e, dmg, poise, ang, knock, opts={}){
+  if (e.dead) return;
+  const unbraced0G = gAt() < 1 && !e.magBraced;
+  dmg = Math.max(1, Math.round(dmg));
+  e.hp -= dmg; e.flash = .12;
+  e.poise -= poise * (unbraced0G ? 1/0.6 : 1);
+  if (e.poise <= 0){ e.poise = e.maxPoise; e.stagger = .7; }
+  if (knock){ const k = knock / e.mass; e.vx += Math.cos(ang)*k; e.vy += Math.sin(ang)*k; }
+  floatText(e.x, e.y-e.r-10, dmg, opts.comet ? '#ffc53d' : opts.color || '#fff', opts.comet ? 24 : 16);
+  burstParts(e.x, e.y, e.kind==='bot' ? '#9fe8ff' : '#e0364c', 8);
+  if (e.hp <= 0){ e.dead = true; burstParts(e.x, e.y, '#ffc53d', 24, 260); floatText(e.x, e.y-30, 'POOF', '#fff4dc', 18); if (P.cable && P.cable.e === e) P.cable = null; }
+}
+function splat(e, speed, nX, nY, px, py){
+  const over = speed - TUNE.splatMin;
+  const dmg = over * TUNE.splatDmgK, poise = 30 + over * TUNE.splatPoiseK;
+  damageEnemy(e, dmg, poise, 0, 0, {color:'#ff9f43'});
+  e.squash = .25; e.squashN = {x:nX,y:nY};
+  if (speed >= TUNE.splatStaggerAt) { e.stagger = Math.max(e.stagger, .7); hitstop = Math.max(hitstop, .07); }
+  floatText(e.x, e.y-e.r-28, 'SPLAT!', '#ff9f43', 22);
+  shake(clamp(over/30, 3, 12), .25);
+  dents.push({x:px, y:py, r:e.r, life:8});
+  bark('splat');
+}
+
+// ---------- player update ----------
+function moveInput(){ let x=0,y=0; if(keys.KeyA)x--; if(keys.KeyD)x++; if(keys.KeyW)y--; if(keys.KeyS)y++; const l=hyp(x,y); return l?{x:x/l,y:y/l,on:true}:{x:0,y:0,on:false}; }
+function spendSta(n){ if (P.sta < n*0.5) return false; P.sta = Math.max(0, P.sta-n); P.staT = TUNE.staDelay; return true; }
+function spendFuel(n){ if (P.fuel < n) return false; P.fuel -= n; P.fuelT = TUNE.fuelDelay; return true; }
+
+function updatePlayer(dt){
+  const g = gAt();
+  const mv = moveInput();
+  P.face = Math.atan2(mouse.y-P.y, mouse.x-P.x);
+  P.iframes = Math.max(0, P.iframes-dt); P.flash = Math.max(0, P.flash-dt);
+  P.cableCd = Math.max(0, P.cableCd-dt); P.fireCd = Math.max(0, P.fireCd-dt); P.ventCd = Math.max(0, P.ventCd-dt);
+  P.coolT = Math.max(0, P.coolT-dt); P.overheatT = Math.max(0, P.overheatT-dt);
+  // regen
+  if ((P.staT -= dt) <= 0) P.sta = Math.min(100, P.sta + TUNE.staRegen*dt);
+  if ((P.fuelT -= dt) <= 0 || P.braced) P.fuel = Math.min(100, P.fuel + (P.braced ? TUNE.fuelRegenBraced : TUNE.fuelRegen)*dt);
+  if ((P.heatT -= dt) <= 0) P.heat = Math.max(0, P.heat - ((g >= 1 ? TUNE.heatBleedAir : TUNE.heatBleedVac) + (P.braced ? TUNE.heatBleedBraced : 0))*dt);
+  if (P.hopZ > 0) P.hopZ = Math.max(0, P.hopZ - 80*dt);
+
+  // overheat pinwheel: no control
+  if (P.pinwheelT > 0){
+    P.pinwheelT -= dt; P.spin = (P.spin||0) + 30*dt;
+    for (const e of enemies) if (!e.dead && hyp(e.x-P.x,e.y-P.y) < 70 && Math.random() < dt*6) damageEnemy(e, 6, 8, Math.atan2(e.y-P.y,e.x-P.x), 80, {color:'#ff9f43'});
+    integrate(P, dt, g); return;
+  }
+
+  // ---- brace ----
+  const wallNear = nearWall(P, 6);
+  if (mouse.r && !keys.ShiftLeft && !keys.ShiftRight && wallNear && g < 1){
+    if (!P.braced){ P.braced = {nX:wallNear.nX, nY:wallNear.nY}; }
+    P.vx *= Math.exp(-60*dt); P.vy *= Math.exp(-60*dt);
+  } else P.braced = null;
+
+  // ---- movement ----
+  if (g >= 1){
+    const sp = (keys.ShiftLeft && !mouse.r) ? TUNE.sprint : TUNE.walk;
+    if (!P.lungeT){ const k = 1-Math.exp(-12*dt); P.vx += (mv.x*sp - P.vx)*k; P.vy += (mv.y*sp - P.vy)*k; }
+  } else if (mv.on && !P.braced && !P.cableZip){
+    if (P.fuel > 0){
+      const sp = hyp(P.vx,P.vy), along = (P.vx*mv.x + P.vy*mv.y);
+      if (sp < TUNE.softCap || along < 0){ P.vx += mv.x*TUNE.thrustAccel*dt; P.vy += mv.y*TUNE.thrustAccel*dt; }
+      P.fuel = Math.max(0, P.fuel - TUNE.thrustFuel*dt); P.fuelT = TUNE.fuelDelay;
+      if (Math.random() < .6) parts.push({x:P.x-mv.x*14, y:P.y-mv.y*14, vx:-mv.x*120+(Math.random()-.5)*40, vy:-mv.y*120+(Math.random()-.5)*40, life:.3, c:'#9fe8ff'});
+      if (P.fuel <= 0) bark('empty');
+    }
+  }
+
+  // ---- dodge ----
+  if (pressed('Space')){
+    if (g >= 1){ if (spendFuel(TUNE.hopFuel) && spendSta(TUNE.hopSta)){ P.iframes = TUNE.hopIF; P.hopZ = 26; const d = mv.on ? mv : {x:Math.cos(P.face), y:Math.sin(P.face)}; P.vx += d.x*180; P.vy += d.y*180; } }
+    else if (mv.on){ if (spendFuel(TUNE.burstFuel) && spendSta(TUNE.burstSta)){ P.braced = null; P.vx += mv.x*TUNE.burst; P.vy += mv.y*TUNE.burst; P.iframes = TUNE.burstIF; burstParts(P.x,P.y,'#9fe8ff',10,200); } }
+    else { const fuelOk = spendFuel(TUNE.retroFuel) || P.fuel <= 0; if (fuelOk && spendSta(P.fuel<=0 ? TUNE.retroSta*2 : TUNE.retroSta)){ P.vx *= .1; P.vy *= .1; P.iframes = TUNE.retroIF; burstParts(P.x,P.y,'#fff4dc',8,120); } }
+  }
+
+  // ---- cable ----
+  const cableBtn = g >= 1 ? ((keys.ShiftLeft||keys.ShiftRight) && mouse.r) : (keys.ShiftLeft||keys.ShiftRight);
+  if (cableBtn && !P.cable && P.cableCd <= 0 && !P.cableHeld){ fireCable(); P.cableHeld = true; }
+  if (!cableBtn){ if (P.cable) releaseCable(); P.cableHeld = false; }
+  if (P.cable) updateCable(dt, g);
+
+  // ---- pistol ----
+  if (mouse.l && !keys.ShiftLeft && P.fireCd <= 0 && P.overheatT <= 0){
+    const interval = TUNE.pistol.interval * (P.coolT > 0 ? 1/1.2 : 1);
+    P.fireCd = interval;
+    const a = P.face + (Math.random()-.5)*.06;
+    bolts.push({x:P.x+Math.cos(a)*18, y:P.y+Math.sin(a)*18, vx:Math.cos(a)*TUNE.pistol.speed, vy:Math.sin(a)*TUNE.pistol.speed, team:'p', dmg:TUNE.pistol.dmg, poise:TUNE.pistol.poise, life:.65, c:'#5ff2ff'});
+    P.heat += TUNE.pistol.heat * (P.coolT > 0 ? .75 : 1); P.heatT = TUNE.heatDelay;
+    if (g < 1 && !P.braced){ P.vx -= Math.cos(a)*TUNE.pistol.recoil; P.vy -= Math.sin(a)*TUNE.pistol.recoil; }
+    if (P.heat >= 100){ P.heat = 0; P.overheatT = 1.6; P.pinwheelT = .8; if (g < 1){ const r = Math.random()*6.28; P.vx += Math.cos(r)*150; P.vy += Math.sin(r)*150; } bark('pinwheel', true); shake(5,.3); }
+  }
+
+  // ---- vent ----
+  if (pressed('KeyR') && P.ventCd <= 0){
+    P.ventCd = .8;
+    if (P.heat < 20){ floatText(P.x, P.y-30, 'hiss…', '#aaa', 14); }
+    else {
+      const h = P.heat, perfect = h >= TUNE.ventSweet[0] && h <= TUNE.ventSweet[1];
+      const d = mv.on ? mv : {x:Math.cos(P.face), y:Math.sin(P.face)};
+      const imp = Math.min(TUNE.ventMax, h * (g >= 1 ? TUNE.ventK1G : TUNE.ventK0G));
+      P.braced = null; P.vx += d.x*imp; P.vy += d.y*imp;
+      const back = Math.atan2(-d.y, -d.x), len = 30 + h*1.2;
+      for (let i=0;i<26;i++){ const a = back + (Math.random()-.5)*1.05, v = 200+Math.random()*260; parts.push({x:P.x, y:P.y, vx:Math.cos(a)*v, vy:Math.sin(a)*v, life:.35+Math.random()*.25, c: perfect?'#ffc53d':'#ff9f43'}); }
+      for (const e of enemies){ if (e.dead) continue; const dx=e.x-P.x, dy=e.y-P.y, dd=hyp(dx,dy); const da = Math.abs(Math.atan2(Math.sin(Math.atan2(dy,dx)-back), Math.cos(Math.atan2(dy,dx)-back))); if (dd < len+e.r && da < .53) damageEnemy(e, h*.35, h*.5, back, 120, {color:'#ff9f43'}); }
+      if (perfect){ P.coolT = TUNE.coolHead; floatText(P.x, P.y-34, 'PERFECT VENT · Cool Head', '#ffc53d', 16); } else bark('vent');
+      P.heat = 0;
+    }
+  }
+
+  // ---- blade light ----
+  if (P.atk){ P.atk.t += dt; const b = TUNE.blade;
+    if (P.atk.t >= b.startup && P.atk.t <= b.startup + b.active){
+      for (const e of enemies){ if (e.dead || P.atk.set.has(e)) continue;
+        const dx=e.x-P.x, dy=e.y-P.y, d=hyp(dx,dy), da=Math.abs(Math.atan2(Math.sin(Math.atan2(dy,dx)-P.atk.a), Math.cos(Math.atan2(dy,dx)-P.atk.a)));
+        if (d < b.r + e.r && (P.atk.full || da < b.arc/2)){ P.atk.set.add(e); const m = momentumMult(closingSpeed(P,e)); damageEnemy(e, b.dmg*(P.atk.full?1.57:1)*m.dmg, b.poise*m.poise, Math.atan2(dy,dx), 160, {comet:m.comet}); hitstop = Math.max(hitstop, m.comet ? .11 : .05); if (m.comet) shake(6,.15); }
+      }
+      for (const bo of bolts){ if (bo.team !== 'e' || bo.deflected) continue; const dx=bo.x-P.x, dy=bo.y-P.y; if (hyp(dx,dy) < b.r+16){ const a = P.face; const sp = hyp(bo.vx,bo.vy)*1.2; bo.vx = Math.cos(a)*sp; bo.vy = Math.sin(a)*sp; bo.team='p'; bo.dmg*=1.5; bo.c='#ffc53d'; bo.life = 1.2; bo.deflected = true; floatText(P.x, P.y-30, 'DEFLECT', '#ffc53d', 16); hitstop = Math.max(hitstop,.06); } }
+    }
+    if (P.atk.t > b.startup + b.active + b.recovery) P.atk = null;
+  }
+  if (pressed('KeyF') && !P.atk && spendSta(TUNE.blade.sta)){
+    P.combo = (now - (P.lastAtkEnd||-9) < .5) ? (P.combo+1)%3 : 0; P.lastAtkEnd = now + .4;
+    P.atk = {t:0, a:P.face, set:new Set(), full: P.combo === 2};
+    if (P.combo === 2 && g < 1){ P.vx += Math.cos(P.face)*120; P.vy += Math.sin(P.face)*120; }
+  }
+
+  // ---- heavy: spin-throw if cabled to a light enemy, else Comet Lunge ----
+  if (P.throwT > 0){
+    P.throwT -= dt; const e = P.throwE; const a = P.throwA + (1 - P.throwT/.5)*6.28;
+    if (e && !e.dead){ e.x = P.x + Math.cos(a)*48; e.y = P.y + Math.sin(a)*48; e.vx = 0; e.vy = 0;
+      for (const o of enemies) if (o !== e && !o.dead && hyp(o.x-e.x,o.y-e.y) < o.r+e.r && !P.throwSet.has(o)){ P.throwSet.add(o); damageEnemy(o, 12, 15, Math.atan2(o.y-e.y,o.x-e.x), 200); } }
+    if (P.throwT <= 0 && e && !e.dead){ e.vx = Math.cos(P.face)*TUNE.throwSpeed + P.vx; e.vy = Math.sin(P.face)*TUNE.throwSpeed + P.vy; e.thrown = 1.2; e.stagger = Math.max(e.stagger, .6); bark('throw'); }
+  }
+  if (keys.KeyK){
+    if (P.cable && P.cable.e && P.cable.e.mass < 1 && P.throwT <= 0 && P.lungeCharge < 0){ const e = P.cable.e; P.cable = null; P.throwE = e; P.throwT = .5; P.throwA = Math.atan2(e.y-P.y, e.x-P.x); P.throwSet = new Set(); keys.KeyK = false; }
+    else if (P.lungeCharge < 0 && P.throwT <= 0) P.lungeCharge = 0;
+    else if (P.lungeCharge >= 0) P.lungeCharge = Math.min(TUNE.lunge.maxCharge, P.lungeCharge + dt);
+  } else if (P.lungeCharge >= 0){
+    const c = P.lungeCharge; P.lungeCharge = -1;
+    if (c >= TUNE.lunge.minCharge && spendSta(TUNE.lunge.sta)){
+      const t = (c - TUNE.lunge.minCharge)/(TUNE.lunge.maxCharge - TUNE.lunge.minCharge);
+      P.lungeT = .25; P.lungeSet = new Set(); P.lungePow = t; P.braced = null;
+      if (g >= 1){ P.vx = Math.cos(P.face)*TUNE.lunge.dash1G/.25; P.vy = Math.sin(P.face)*TUNE.lunge.dash1G/.25; }
+      else { if (spendFuel(TUNE.lunge.fuel) || true){ const imp = lerp(TUNE.lunge.impulse[0], TUNE.lunge.impulse[1], t); P.vx += Math.cos(P.face)*imp; P.vy += Math.sin(P.face)*imp; } }
+    }
+  }
+  if (P.lungeT > 0){
+    P.lungeT -= dt;
+    for (const e of enemies){ if (e.dead || P.lungeSet.has(e)) continue;
+      if (hyp(e.x-P.x, e.y-P.y) < e.r + P.r + 22){ P.lungeSet.add(e); const m = momentumMult(closingSpeed(P,e)); const a = Math.atan2(e.y-P.y, e.x-P.x);
+        damageEnemy(e, lerp(TUNE.lunge.dmg[0],TUNE.lunge.dmg[1],P.lungePow)*m.dmg, lerp(TUNE.lunge.poise[0],TUNE.lunge.poise[1],P.lungePow)*m.poise, a, 260 + hyp(P.vx,P.vy)*.5, {comet:m.comet});
+        hitstop = Math.max(hitstop, m.comet ? .12 : .08); shake(m.comet?9:5, .2); }
+    }
+    if (g >= 1 && P.lungeT <= 0){ P.vx *= .2; P.vy *= .2; }
+  }
+
+  integrate(P, dt, g);
+}
+
+function fireCable(){
+  if (P.sta < TUNE.cableSta*.5) return;
+  const a = P.face, dx = Math.cos(a), dy = Math.sin(a);
+  const wallHit = rayWall(P.x, P.y, dx, dy, TUNE.cableRange);
+  const maxT = wallHit ? wallHit.t : TUNE.cableRange;
+  let best = null;
+  for (const e of enemies){ if (e.dead) continue; const t = (e.x-P.x)*dx + (e.y-P.y)*dy; if (t < 0 || t > maxT) continue; const px = P.x+dx*t, py = P.y+dy*t; if (hyp(e.x-px, e.y-py) < e.r + 10 && (!best || t < best.t)) best = {t, e}; }
+  for (const an of antennas){ const t = (an.x-P.x)*dx + (an.y-P.y)*dy; if (t < 0 || t > maxT) continue; const px = P.x+dx*t, py = P.y+dy*t; if (hyp(an.x-px, an.y-py) < 18 && (!best || t < best.t)) best = {t, pt:{x:an.x, y:an.y}}; }
+  if (!best && wallHit) best = {t: wallHit.t, pt:{x:wallHit.x, y:wallHit.y}};
+  spendSta(TUNE.cableSta); P.cableCd = TUNE.cableCd;
+  if (!best){ P.cableMiss = {x:P.x+dx*TUNE.cableRange, y:P.y+dy*TUNE.cableRange, t:.15}; return; }
+  P.braced = null;
+  if (best.e) P.cable = {e: best.e, len: best.t};
+  else P.cable = {pt: best.pt, len: Math.max(30, hyp(best.pt.x-P.x, best.pt.y-P.y))};
+}
+function releaseCable(){
+  const c = P.cable; P.cable = null; P.cableZip = false; P.cableCd = TUNE.cableCd;
+  if (c.pt && gAt() < 1 && hyp(P.vx,P.vy) > 150){ P.vx *= TUNE.slingBonus; P.vy *= TUNE.slingBonus; floatText(P.x, P.y-30, 'SLINGSHOT', '#2ec4b6', 14); }
+}
+function updateCable(dt, g){
+  const c = P.cable;
+  if (c.e){
+    const e = c.e; if (e.dead){ P.cable = null; return; }
+    const dx = e.x-P.x, dy = e.y-P.y, d = hyp(dx,dy)||1;
+    if (d < P.r + e.r + 6){ return; }
+    if (e.mass < 1){ const sp = g >= 1 ? TUNE.yank1G : TUNE.yank0G; e.vx = -dx/d*sp; e.vy = -dy/d*sp; e.magBraced = false; }
+    else { P.vx = dx/d*TUNE.pullToHeavy; P.vy = dy/d*TUNE.pullToHeavy; }
+  } else {
+    const dx = c.pt.x-P.x, dy = c.pt.y-P.y, d = hyp(dx,dy)||1, nx = dx/d, ny = dy/d;
+    if (g >= 1){ P.cableZip = true; if (d > 26){ P.vx = nx*TUNE.zip; P.vy = ny*TUNE.zip; } else { P.vx = 0; P.vy = 0; } return; }
+    const mv = moveInput(); const reel = (mv.x*nx + mv.y*ny) * 180 * dt; c.len = clamp(c.len - reel, 24, TUNE.cableRange);
+    if (d > c.len){ // rope constraint: snap to circle, remove outward radial velocity
+      P.x = c.pt.x - nx*c.len; P.y = c.pt.y - ny*c.len;
+      const vr = P.vx*nx + P.vy*ny; if (vr < 0){ P.vx -= vr*nx; P.vy -= vr*ny; }
+    }
+  }
+}
+
+function integrate(e, dt, g){
+  const fr = lerp(TUNE.friction0G, TUNE.friction1G, g);
+  if (e !== P || (g < 1 && !P.braced)) { const f = Math.exp(-fr*dt); if (e !== P || g < 1) { e.vx *= f; e.vy *= f; } }
+  const sp = hyp(e.vx, e.vy); if (sp > TUNE.hardCap){ e.vx *= TUNE.hardCap/sp; e.vy *= TUNE.hardCap/sp; }
+  e.x += e.vx*dt; e.y += e.vy*dt;
+  const hit = collideWalls(e);
+  if (hit && e === P) playerWallHit(hit);
+  else if (hit && hit.speed > TUNE.splatMin && !e.dead) splat(e, hit.speed, hit.nX, hit.nY, hit.px, hit.py);
+}
+function playerWallHit(hit){
+  if (hit.vn < 60) return;
+  const dockable = now - rmbAt.t <= TUNE.dockWindow || (mouse.r && now - rmbAt.t <= TUNE.dockWindow);
+  if (hit.speed > TUNE.hughSplatMin){
+    if (dockable){ P.vx = 0; P.vy = 0; P.braced = {nX:hit.nX, nY:hit.nY}; P.sta = Math.min(100, P.sta+25); floatText(P.x, P.y-30, 'PERFECT DOCK', '#2ec4b6', 18); bark('dock', true); hitstop = .06; }
+    else { const dmg = Math.round((hit.speed-TUNE.splatMin)*TUNE.splatDmgK*.5); P.hp -= dmg; P.flash = .15; floatText(P.x, P.y-30, dmg, '#ff5a6e', 18); shake(6,.2); }
+  }
+}
+
+// ---------- enemies ----------
+function updateEnemies(dt){
+  const g = gAt();
+  for (const e of enemies){
+    if (e.dead) continue;
+    e.flash = Math.max(0, e.flash-dt); e.squash = Math.max(0, e.squash-dt); e.stagger = Math.max(0, e.stagger-dt); if (e.thrown) e.thrown = Math.max(0, e.thrown-dt);
+    if (P.throwE === e && P.throwT > 0) continue;
+    const dx = P.x-e.x, dy = P.y-e.y, d = hyp(dx,dy)||1;
+    if (e.stagger <= 0 && !(P.cable && P.cable.e === e)){
+      if (g >= 1){ const want = e.kind==='bot' ? (d > 260 ? 60 : 0) : (d > 120 ? 90 : -40); const k = 1-Math.exp(-6*dt); e.vx += (dx/d*want - e.vx)*k; e.vy += (dy/d*want - e.vy)*k; }
+      else if (e.kind === 'trooper'){ e.vx += dx/d*60*dt; e.vy += dy/d*60*dt; } // weak drift toward Hugh
+      else if (e.magBraced){ e.vx *= Math.exp(-20*dt); e.vy *= Math.exp(-20*dt); }
+      // bots shoot telegraphed bursts
+      if (e.kind === 'bot'){
+        e.shootCd -= dt;
+        if (e.shootCd <= 0 && e.tell <= 0 && d < 700){ e.tell = .55; }
+        if (e.tell > 0){ e.tell -= dt; if (e.tell <= 0){ e.burstN = 3; e.burstT = 0; e.shootCd = 2.4; } }
+        if (e.burstN > 0){ e.burstT -= dt; if (e.burstT <= 0){ e.burstN--; e.burstT = .12; const a = Math.atan2(dy,dx); bolts.push({x:e.x+Math.cos(a)*20, y:e.y+Math.sin(a)*20, vx:Math.cos(a)*850, vy:Math.sin(a)*850, team:'e', dmg:9, poise:8, life:1, c:'#ff5a6e'}); } }
+      }
+    } else e.tell = 0;
+    if (g >= 1 && e.stagger <= 0 && !e.thrown){} // walking friction is handled in integrate
+    const vx0 = e.vx, vy0 = e.vy;
+    integrate(e, dt, g);
+    // enemy-enemy collisions (bowling)
+    for (const o of enemies){ if (o === e || o.dead) continue; const ox = o.x-e.x, oy = o.y-e.y, od = hyp(ox,oy); if (od > 0 && od < o.r+e.r){
+      const nx = ox/od, ny = oy/od, rel = (e.vx-o.vx)*nx + (e.vy-o.vy)*ny; const push = (o.r+e.r-od)/2; e.x -= nx*push; e.y -= ny*push; o.x += nx*push; o.y += ny*push;
+      if (rel > 0){ const sp = rel; const tm = e.mass+o.mass; const j = rel*0.7; e.vx -= nx*j*o.mass/tm*2; e.vy -= ny*j*o.mass/tm*2; o.vx += nx*j*e.mass/tm*2; o.vy += ny*j*e.mass/tm*2;
+        if (sp > TUNE.splatMin){ const over = sp - TUNE.splatMin; damageEnemy(e, over*TUNE.splatDmgK*.6, 30, 0, 0, {color:'#ff9f43'}); damageEnemy(o, over*TUNE.splatDmgK*.6, 30, 0, 0, {color:'#ff9f43'}); floatText((e.x+o.x)/2, (e.y+o.y)/2-30, 'STRIKE!', '#ff9f43', 20); shake(6,.2); bark('splat'); } } } }
+    // touching Hugh hurts a little
+    if (d < e.r + P.r && P.iframes <= 0 && e.stagger <= 0 && !e.thrown){ P.hp -= 5; P.flash = .15; P.iframes = .5; const a = Math.atan2(-dy,-dx); P.vx += Math.cos(a)*(P.braced?0:160); P.vy += Math.sin(a)*(P.braced?0:160); floatText(P.x, P.y-30, 5, '#ff5a6e'); }
+  }
+}
+function updateBolts(dt){
+  for (const b of bolts){
+    b.x += b.vx*dt; b.y += b.vy*dt; b.life -= dt;
+    for (const w of walls) if (b.x>=w.x&&b.x<=w.x+w.w&&b.y>=w.y&&b.y<=w.y+w.h){ b.life = 0; burstParts(b.x,b.y,b.c,4,80); }
+    if (b.life <= 0) continue;
+    if (b.team === 'p'){ for (const e of enemies){ if (!e.dead && hyp(e.x-b.x,e.y-b.y) < e.r+4){ damageEnemy(e, b.dmg, b.poise, Math.atan2(b.vy,b.vx), 40); b.life = 0; break; } } }
+    else if (hyp(P.x-b.x,P.y-b.y) < P.r+4 && P.iframes <= 0){
+      b.life = 0;
+      if (mouse.r){ const ka = Math.atan2(b.vy,b.vx); if (!P.braced && gAt() < 1){ P.vx += Math.cos(ka)*60; P.vy += Math.sin(ka)*60; } P.sta = Math.max(0, P.sta-6); floatText(P.x,P.y-30,'block','#9fe8ff',13); }
+      else { P.hp -= b.dmg; P.flash = .15; floatText(P.x,P.y-30,b.dmg,'#ff5a6e'); }
+    }
+  }
+  for (let i = bolts.length-1; i >= 0; i--) if (bolts[i].life <= 0) bolts.splice(i,1);
+}
+
+// ---------- gravity breaker ----------
+function flipGravity(){
+  gravity = gravity >= 1 ? 0 : 1;
+  if (gravity === 0){ bark('gflip', true); for (const e of enemies){ if (e.dead) continue; const r = Math.random()*6.28, v = 40+Math.random()*40; e.vx += Math.cos(r)*v; e.vy += Math.sin(r)*v; if (!e.magBraced){ e.stagger = 1.2; floatText(e.x, e.y-30, 'flail!', '#fff4dc', 14); } } }
+  else { bark('gon', true); P.cable = null; for (const e of enemies) if (!e.dead && e.kind === 'bot') e.magBraced = true; }
+  shake(4,.3);
+}
+
+// ---------- main loop ----------
+let last = performance.now();
+function frame(t){
+  let dt = Math.min(.033, (t-last)/1000); last = t; now += dt;
+  if (pressed('KeyG')) flipGravity();
+  if (pressed('KeyN')) spawnEnemies();
+  if (pressed('KeyH')) document.getElementById('help').classList.toggle('hide');
+  if (hitstop > 0){ hitstop -= dt; dt = 0; }
+  if (dt > 0){
+    updatePlayer(dt); updateEnemies(dt); updateBolts(dt);
+    // Lost in Space safety (never really needed in this walled room, kept for parity)
+    if (P.x < 0 || P.y < 0 || P.x > W || P.y > H){ P.x = 600; P.y = 380; P.vx = P.vy = 0; P.hp -= 15; P.fuel = 0; bark('lost', true); }
+    if (P.hp <= 0){ P.hp = P.maxHp; floatText(P.x, P.y-40, 'Rebooted. Sorry about that.', '#fff4dc', 16); }
+    for (const p of parts){ p.x += p.vx*dt; p.y += p.vy*dt; p.vx *= .96; p.vy *= .96; p.life -= dt; }
+    for (let i=parts.length-1;i>=0;i--) if (parts[i].life <= 0) parts.splice(i,1);
+    for (const f of floats){ f.y -= 30*dt; f.life -= dt; }
+    for (let i=floats.length-1;i>=0;i--) if (floats[i].life <= 0) floats.splice(i,1);
+    for (const d of dents) d.life -= dt; for (let i=dents.length-1;i>=0;i--) if (dents[i].life <= 0) dents.splice(i,1);
+    if (P.cableMiss) { P.cableMiss.t -= dt; if (P.cableMiss.t <= 0) P.cableMiss = null; }
+    barkT = Math.max(0, barkT - dt); shakeT = Math.max(0, shakeT - dt); if (shakeT <= 0) shakeA = 0;
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+// ---------- drawing ----------
+const INK = '#1b1426';
+function draw(){
+  const dpr = devicePixelRatio;
+  ctx.setTransform(scale*dpr,0,0,scale*dpr,0,0);
+  const g = gAt();
+  ctx.fillStyle = g >= 1 ? '#232036' : '#0b0918'; ctx.fillRect(0,0,W,H);
+  if (g < 1){ ctx.fillStyle = '#fff4dc'; for (let i=0;i<90;i++){ const x = (i*137.5)%W, y = (i*251.3)%H; ctx.globalAlpha = .25 + (i%5)*.1; ctx.fillRect(x,y,2,2);} ctx.globalAlpha = 1; }
+  ctx.save();
+  if (shakeA > 0) ctx.translate((Math.random()-.5)*shakeA, (Math.random()-.5)*shakeA);
+  // camera lead is skipped: the room fits on screen
+  for (const w of walls){ ctx.fillStyle = '#4a4466'; ctx.fillRect(w.x,w.y,w.w,w.h); ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.strokeRect(w.x+1.5,w.y+1.5,w.w-3,w.h-3); ctx.fillStyle='#5d5780'; ctx.fillRect(w.x+4,w.y+4,w.w-8,4); }
+  for (const d of dents){ ctx.globalAlpha = Math.min(1, d.life/2); ctx.strokeStyle = '#ff9f43'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(d.x,d.y,d.r*.9,0,6.28); ctx.stroke(); ctx.globalAlpha = 1; }
+  for (const a of antennas){ ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.fillStyle = '#ffc53d'; ctx.beginPath(); ctx.arc(a.x,a.y,9,0,6.28); ctx.fill(); ctx.stroke(); ctx.strokeStyle='#ffc53d'; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(a.x,a.y,16+Math.sin(now*4)*2,0,6.28); ctx.globalAlpha=.4; ctx.stroke(); ctx.globalAlpha=1; }
+  // cable
+  if (P.cable){ const tx = P.cable.e ? P.cable.e.x : P.cable.pt.x, ty = P.cable.e ? P.cable.e.y : P.cable.pt.y; ctx.strokeStyle = '#2ec4b6'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(P.x,P.y); ctx.lineTo(tx,ty); ctx.stroke(); }
+  if (P.cableMiss){ ctx.strokeStyle = '#2ec4b688'; ctx.setLineDash([4,6]); ctx.beginPath(); ctx.moveTo(P.x,P.y); ctx.lineTo(P.cableMiss.x,P.cableMiss.y); ctx.stroke(); ctx.setLineDash([]); }
+  if (P.throwT > 0 && P.throwE){ ctx.strokeStyle = '#2ec4b6'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(P.x,P.y); ctx.lineTo(P.throwE.x,P.throwE.y); ctx.stroke(); }
+  // enemies
+  for (const e of enemies){ if (e.dead) continue;
+    const sp = hyp(e.vx,e.vy);
+    if (sp > TUNE.splatMin){ for (let i=1;i<=3;i++){ ctx.globalAlpha = .18*(4-i); ctx.fillStyle = '#fff4dc'; ctx.beginPath(); ctx.arc(e.x-e.vx*.03*i, e.y-e.vy*.03*i, e.r, 0, 6.28); ctx.fill(); } ctx.globalAlpha = 1; }
+    ctx.save(); ctx.translate(e.x,e.y);
+    if (e.squash > 0 && e.squashN){ const a = Math.atan2(e.squashN.y,e.squashN.x); ctx.rotate(a); ctx.scale(.55,1.5); ctx.rotate(-a); }
+    if (e.tell > 0){ ctx.strokeStyle = '#ffec5c'; ctx.lineWidth = 4; ctx.globalAlpha = .5+.5*Math.sin(now*40); ctx.beginPath(); ctx.arc(0,0,e.r+7,0,6.28); ctx.stroke(); ctx.globalAlpha = 1; }
+    ctx.fillStyle = e.flash > 0 ? '#fff' : e.kind === 'bot' ? '#e8eef5' : '#e07a3c';
+    ctx.strokeStyle = INK; ctx.lineWidth = 3;
+    if (e.kind === 'bot'){ ctx.beginPath(); ctx.roundRect(-e.r,-e.r,e.r*2,e.r*2,5); ctx.fill(); ctx.stroke(); ctx.fillStyle = e.tell>0 ? '#ffec5c' : '#2ec4b6'; ctx.fillRect(-6,-5,12,6); if (e.magBraced && gAt() < 1){ ctx.fillStyle='#e0364c'; ctx.fillRect(-e.r+2,e.r-4,e.r*2-4,4); } }
+    else { ctx.beginPath(); ctx.arc(0,0,e.r,0,6.28); ctx.fill(); ctx.stroke(); ctx.fillStyle = '#9fe8ff'; ctx.beginPath(); ctx.ellipse(3,-3,7,5,0,0,6.28); ctx.fill(); ctx.stroke(); }
+    if (e.stagger > 0){ for (let i=0;i<3;i++){ const a = now*6 + i*2.1; ctx.fillStyle = '#ffc53d'; ctx.fillText('★', Math.cos(a)*14-4, -e.r-8+Math.sin(a)*4); } }
+    ctx.restore();
+    ctx.fillStyle = INK; ctx.fillRect(e.x-16, e.y-e.r-12, 32, 5); ctx.fillStyle = '#e0364c'; ctx.fillRect(e.x-16, e.y-e.r-12, 32*e.hp/e.maxHp, 5);
+  }
+  // bolts
+  ctx.lineCap = 'round';
+  for (const b of bolts){ ctx.strokeStyle = b.c; ctx.lineWidth = 3.5; ctx.beginPath(); ctx.moveTo(b.x - b.vx*.018, b.y - b.vy*.018); ctx.lineTo(b.x,b.y); ctx.stroke(); }
+  // particles
+  for (const p of parts){ ctx.globalAlpha = Math.min(1, p.life*2); ctx.fillStyle = p.c; ctx.fillRect(p.x-2,p.y-2,4,4); } ctx.globalAlpha = 1;
+  drawHugh();
+  for (const f of floats){ ctx.globalAlpha = Math.min(1, f.life*2); ctx.font = `bold ${f.s}px system-ui`; ctx.textAlign = 'center'; ctx.lineWidth = 4; ctx.strokeStyle = INK; ctx.strokeText(f.t,f.x,f.y); ctx.fillStyle = f.c; ctx.fillText(f.t,f.x,f.y); } ctx.globalAlpha = 1;
+  ctx.restore();
+  drawHud();
+}
+function drawHugh(){
+  const sp = hyp(P.vx,P.vy);
+  // velocity arrow
+  if (sp > 20){
+    const a = Math.atan2(P.vy,P.vx), len = 18 + Math.min(70, sp*.12);
+    let col = sp >= 300 ? '#ffc53d' : '#2ec4b6';
+    const wallAhead = rayWall(P.x,P.y,Math.cos(a),Math.sin(a), sp*.6);
+    if (wallAhead && sp > TUNE.hughSplatMin) col = '#e0364c';
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath(); const ex = P.x+Math.cos(a)*(P.r+len), ey = P.y+Math.sin(a)*(P.r+len);
+    ctx.moveTo(P.x+Math.cos(a)*(P.r+4), P.y+Math.sin(a)*(P.r+4)); ctx.lineTo(ex,ey); ctx.lineTo(ex-Math.cos(a-.5)*8, ey-Math.sin(a-.5)*8); ctx.moveTo(ex,ey); ctx.lineTo(ex-Math.cos(a+.5)*8, ey-Math.sin(a+.5)*8); ctx.stroke();
+  }
+  // fuel ring
+  ctx.strokeStyle = '#1b142699'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(P.x,P.y,P.r+9,0,6.28); ctx.stroke();
+  ctx.strokeStyle = P.fuel < 20 ? '#e0364c' : '#2ec4b6'; ctx.beginPath(); ctx.arc(P.x,P.y,P.r+9,-Math.PI/2,-Math.PI/2 + 6.283*P.fuel/100); ctx.stroke();
+  ctx.save(); ctx.translate(P.x, P.y - P.hopZ);
+  if (P.pinwheelT > 0) ctx.rotate(P.spin);
+  if (P.braced){ ctx.fillStyle = '#e0364c'; ctx.beginPath(); ctx.arc(-P.braced.nX*P.r, -P.braced.nY*P.r, 5, 0, 6.28); ctx.fill(); }
+  ctx.fillStyle = P.flash > 0 ? '#ff5a6e' : (P.iframes > 0 ? '#c9fff9' : '#fff');
+  ctx.strokeStyle = INK; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0,0,P.r,0,6.28); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#2ec4b6'; ctx.beginPath(); ctx.ellipse(Math.cos(P.face)*4, Math.sin(P.face)*4-1, 9, 7, 0, 0, 6.28); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = INK; ctx.font = 'bold 8px monospace'; ctx.textAlign = 'center';
+  const faceTxt = P.pinwheelT > 0 ? '@_@' : P.flash > 0 ? '>_<' : P.fuel <= 0 ? '._.' : '^_^';
+  ctx.fillText(faceTxt, Math.cos(P.face)*4, Math.sin(P.face)*4+2);
+  ctx.restore();
+  // blade arc
+  if (P.atk && P.atk.t >= TUNE.blade.startup*.5 && P.atk.t <= TUNE.blade.startup + TUNE.blade.active + .05){
+    ctx.strokeStyle = P.heat > 70 ? '#ffffff' : '#5ff2ff'; ctx.lineWidth = 6; ctx.globalAlpha = .85; ctx.beginPath();
+    if (P.atk.full) ctx.arc(P.x,P.y,TUNE.blade.r,0,6.28); else ctx.arc(P.x,P.y,TUNE.blade.r,P.atk.a-TUNE.blade.arc/2,P.atk.a+TUNE.blade.arc/2);
+    ctx.stroke(); ctx.globalAlpha = 1;
+  }
+  if (P.lungeCharge >= 0){ const t = P.lungeCharge/TUNE.lunge.maxCharge; ctx.strokeStyle = t >= TUNE.lunge.minCharge/TUNE.lunge.maxCharge ? '#ffc53d' : '#fff4dc'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(P.x,P.y); ctx.lineTo(P.x+Math.cos(P.face)*(30+70*t), P.y+Math.sin(P.face)*(30+70*t)); ctx.stroke(); }
+}
+function bar(x,y,w,h,v,c,label){ ctx.fillStyle = INK; ctx.fillRect(x-2,y-2,w+4,h+4); ctx.fillStyle = '#2a2140'; ctx.fillRect(x,y,w,h); ctx.fillStyle = c; ctx.fillRect(x,y,w*clamp(v,0,1),h); ctx.fillStyle = '#fff4dc'; ctx.font = 'bold 11px system-ui'; ctx.textAlign = 'left'; ctx.fillText(label, x+4, y+h-3); }
+function drawHud(){
+  bar(16,16,220,14,P.hp/P.maxHp,'#e0364c','HP');
+  bar(16,36,220,10,P.sta/100,'#7ee081','Stamina');
+  bar(16,52,220,10,P.fuel/100,'#2ec4b6','Fuel (Δv)');
+  // heat bar with sweet band
+  const hx = 16, hy = 68, hw = 220;
+  bar(hx,hy,hw,12,P.heat/100, P.overheatT > 0 ? '#e0364c' : P.heat > 70 ? '#fff' : '#ff9f43', P.overheatT > 0 ? 'OVERHEAT' : 'Heat');
+  ctx.strokeStyle = '#ffc53d'; ctx.lineWidth = 2; ctx.strokeRect(hx + hw*.55, hy-1, hw*.2, 14);
+  ctx.font = 'bold 13px system-ui'; ctx.textAlign = 'left'; ctx.fillStyle = '#fff4dc';
+  const sp = Math.round(hyp(P.vx,P.vy));
+  ctx.fillText(`Gravity: ${gravity >= 1 ? '1G (pad)' : '0G (orbit)'}   ·   speed ${sp} px/s${sp >= 300 ? ' · COMET' : ''}${P.braced ? '   ·   BRACED 🧲' : ''}${P.coolT > 0 ? '   ·   Cool Head' : ''}`, 16, 100);
+  if (barkT > 0){ ctx.globalAlpha = Math.min(1, barkT*2); ctx.font = 'bold 16px system-ui'; ctx.textAlign = 'center'; const tw = ctx.measureText(barkText).width + 24; ctx.fillStyle = '#2a2140ee'; ctx.fillRect(W/2*scale/scale - tw/2, H-70, tw, 30); ctx.strokeStyle = INK; ctx.strokeRect(W/2 - tw/2, H-70, tw, 30); ctx.fillStyle = '#fff4dc'; ctx.fillText('HU-9: ' + barkText, W/2, H-50); ctx.globalAlpha = 1; }
+}
+requestAnimationFrame(frame);
+window.__proto = { P, TUNE, get enemies(){ return enemies; }, flipGravity };
+</script>
+</body>
