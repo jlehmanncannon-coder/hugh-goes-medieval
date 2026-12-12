@@ -111,3 +111,12 @@ Each age's capstone tech (econ) requires the flag `boss_<bossId>` (set automatic
 
 ## Calendar (decided)
 `G.state.year` starts at 1066. It advances by each researched tech's `years`, plus 1 year per 5 min of play, plus 3 years per death (econ module, `js/econ/systems.js`). The score is the year when the Overmind falls; the Swarm ETA is 2300; there is no hard fail.
+
+## Wave 2: age expansion (one builder per age)
+Design docs live in `design/ages/0N-*.md` (story, crimes, tech, bosses, pacing) and `design/combat/0N-*.md` (+ `data/*.json`, `prototypes/*.html`). Their numbering is 1-based: `01` = age 0 (muck) … `07` = age 6 (galactic). The docs are the target; build as much of them as you can, best parts first.
+- Each age builder owns **only** `js/ages/age<N>/` (loaded after every base module). Never edit files outside it: other builders are editing in parallel.
+- Extend or override anything for your age from your folder: register new or replacement entries in `R.enemies`, `R.bosses`, `R.regions`, `R.missions`, `R.dialogue`, `R.npcs`, `R.tech`, `R.crimes`, `R.buildings`, `R.weapons`, `R.props`, `R.tiles` (set `override: true` on object defs to silence the redefinition warning). Replacing a base entry is fine when the design calls for it; keep its id so saves and cross-references still work.
+- Age-specific mechanics (new combat systems like junk weapons, heat, zero-G, tethers, cover): implement them in your folder as an `R.systems` entry and/or by **wrapping** (never replacing) methods on shared prototypes, e.g. `import { Player } from '../../combat/player.js'` then wrap `Player.prototype.update`. Enemy/boss classes: import from their files the same way. Every patch must be gated so it only acts during your age (`G.state.age === N`) or in your age's regions, and must call through to the original.
+- Canon ids in this file win over names in the design docs (e.g. keep crew id `mildred` even if the doc names the recruit differently; you may change the display name and writing). The region for each age stays as listed in canon.
+- Keep saves compatible: add fields via `R.stateInit` and `R.migrations`.
+- The calendar is 1 year per 5 minutes of play plus tech `years` plus 3 per death; size tech `years` so that a full run of your age's content keeps the overall game on track to finish before 2300 (budget about 110 years of tech per age).

@@ -91,7 +91,7 @@ R.screens.tech = {
       const nodes = () => techOfAge(age);
       const pos = t => ({ x: 90 + t.col * COLW, y: 70 + t.row * ROWH });
       const fit = () => {
-        const W = cv.clientWidth, H = cv.clientHeight; const needW = 90 * 2 + 4 * COLW, needH = 70 * 2 + 3 * ROWH + 30;
+        const W = cv.clientWidth, H = cv.clientHeight; const ns = nodes(), mc = Math.max(4, ...ns.map(t => t.col)), mr = Math.max(3, ...ns.map(t => t.row)); const needW = 90 * 2 + mc * COLW, needH = 70 * 2 + mr * ROWH + 30;
         cam.s = Math.min(1.15, Math.max(.55, Math.min(W / needW, H / needH))); cam.x = (W - needW * cam.s) / 2; cam.y = Math.max(0, (H - needH * cam.s) / 2);
       };
       const refreshHead = () => { el.querySelector('.ec-eta').innerHTML = etaHTML(); el.querySelector('.ec-wallet').innerHTML = walletHTML(['gold', ...new Set([RES_IDS[age], RES_IDS[Math.max(0, age - 1)]])]); };

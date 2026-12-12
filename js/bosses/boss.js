@@ -104,8 +104,8 @@ export class Boss extends Actor {
     this.passive?.(dt, scene);
     if (this.dying) { this.stepCo(dt); if (!this.co) this.finishDeath(scene); return; }
     if (this.noStagger && this.staggerT > 0) { this.staggerT = 0; this.riposteT = 0; }
+    if (this.pendingPhase && this.canPhaseNow()) { this.pendingPhase = false; this.staggerT = 0; this.riposteT = 0; this.abort(); this.run(this.phaseTransition()); }
     if (this.staggerT > 0) { this.setPose('stagger'); this.whileStaggered?.(dt); return; }
-    if (this.pendingPhase && this.canPhaseNow()) { this.pendingPhase = false; this.abort(); this.run(this.phaseTransition()); }
     if (this.co) { this.stepCo(dt); return; }
     // between moves: recover (punish window), then pick
     if (this.recoverT > 0) { this.recoverT -= dt; this.idle(dt, scene); return; }
@@ -118,6 +118,7 @@ export class Boss extends Actor {
   canPhaseNow() { return !this.airborne; }
   run(gen) { this.co = gen; this.wait = 0; this.waitEach = null; this.waitUntil = null; this.stepCo(0); }
   abort() {
+    try { this.co?.return?.(); } catch (e) {}
     this.co = null; this.wait = 0; this.waitEach = null; this.waitUntil = null; this.telegraph = 0;
     this.onAbort?.(); this.setPose('idle');
   }
@@ -153,6 +154,7 @@ export class Boss extends Actor {
     if (!c.length) return null;
     const ws = c.map(m => typeof m.w === 'function' ? m.w(this, d) : (m.w ?? 1));
     let tot = ws.reduce((a, b) => a + b, 0), r = rand() * tot;
+    if (tot <= 0) return null;
     for (let i = 0; i < c.length; i++) { r -= ws[i]; if (r <= 0) return c[i]; }
     return c[c.length - 1];
   }

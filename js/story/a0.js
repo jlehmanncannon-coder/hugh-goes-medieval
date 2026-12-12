@@ -139,7 +139,7 @@ M({ id: 'm0_club', age: 0, main: true, order: 2, title: 'Acquire Blunt Instrumen
   desc: 'Bog goblins are camped on the only decent woodpile in the region. Evict them, then pick out a club.',
   onStart: 'club_start',
   steps: [
-    { kill: 4, enemy: ['bog_goblin', 'wolf', 'bandit', 'peasant_mob', 'muck_knight', 'dragon_whelp'], region: 'bogmire', anchor: 'camp_1', spawn: [['bog_goblin', 3]], label: 'Clear the goblins away from the woodpile' },
+    { kill: 4, enemy: ['bog_goblin', 'wolf', 'bandit', 'peasant_mob', 'muck_knight', 'dragon_whelp'], region: 'bogmire', anchor: 'camp_1', spawn: [['bog_goblin', 4]], label: 'Clear the goblins away from the woodpile' },
     { interact: 'woodpile', sprite: 'crate', region: 'bogmire', anchor: 'camp_1', offset: { x: 40, y: 30 }, verb: 'Pick a club', say: 'club_found', reward: { weapon: 'club' }, label: 'Pick a suitably club-shaped log' },
   ], reward: { gold: 25, timber: 3 }, next: 'm0_tax' });
 

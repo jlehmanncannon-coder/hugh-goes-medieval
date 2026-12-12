@@ -34,7 +34,8 @@ export const activeCrime = () => run;
 function startCrime(scene, crime, site) {
   if (run) { G.toast('One crime at a time. I am a professional.'); return false; }
   site = site || scene.entities.find(e => e.crimeId === crime.id) || { x: scene.player.x + 60, y: scene.player.y, crimeId: crime.id };
-  run = RUNNERS[crime.type](scene, crime, site); run.crime = crime; run.site = site; run.scene = scene; run.t = 0;
+  const mk = RUNNERS[crime.type]; if (!mk) { G.toast('That crime is not available yet.'); return false; }
+  run = mk(scene, crime, site); run.crime = crime; run.site = site; run.scene = scene; run.t = 0;
   bus.emit('crime:started', { id: crime.id });
   G.sfx('ui_open');
   return true;

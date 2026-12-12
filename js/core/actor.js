@@ -79,6 +79,7 @@ export class Actor extends Entity {
     if (scene) G.fx(this.deathFx || 'poof', scene, this.x, this.y, { color: this.bleedColor, size: this.r });
     this.onDeath?.(scene, info);
     bus.emit('entity:died', { e: this, scene, info });
+    if (this.team === 'enemy' && !this._killEmitted) { this._killEmitted = true; if (G.state) G.state.stats.kills++; bus.emit('enemy:killed', { scene, e: this, spec: info }); }
     if (this.isBoss) { G.flag('boss_' + this.kind, true); bus.emit('boss:defeated', { id: this.kind, scene, e: this }); if (scene && scene.boss === this) scene.boss = null; }
   }
 }

@@ -37,7 +37,7 @@ const DEF = {
   },
 };
 
-class Gristlemaw extends Boss {
+export class Gristlemaw extends Boss {
   constructor(scene, x, y, opts) { super(scene, x, y, opts, DEF); this.vis = {}; this.minionCap = 3; this.bubbleY = 200; }
   playerBehind() { const p = this.target; if (!p) return false; return Math.abs(angleDiff(this.face, this.angP())) > 1.9; }
   moveEnded() { super.moveEnded(); this.vis = {}; this.z = 0; this.airborne = false; this.untargetable = false; }

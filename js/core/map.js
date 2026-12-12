@@ -49,6 +49,7 @@ export class TileMap {
   }
   // find a random walkable point (world px) via rng, optionally near (x,y) within radius
   randomFloor(rng, near, radius = 400, tries = 200) {
+    if (!rng.range) { const f = rng; rng = () => f(); rng.range = (lo, hi) => lo + f() * (hi - lo); }
     for (let i = 0; i < tries; i++) {
       const x = near ? near.x + rng.range(-radius, radius) : rng.range(TILE, this.pw - TILE);
       const y = near ? near.y + rng.range(-radius, radius) : rng.range(TILE, this.ph - TILE);

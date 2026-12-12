@@ -7,7 +7,7 @@ import './core/ui.js';
 import './core/canon.js';
 
 window.G = G; window.R = R; // handy for debugging and headless tests
-const MODULES = ['art', 'world', 'combat', 'enemies', 'bosses', 'econ', 'story', 'ui'];
+const MODULES = ['art', 'world', 'combat', 'enemies', 'bosses', 'econ', 'story', 'ui', 'ages/age0', 'ages/age1', 'ages/age2', 'ages/age3', 'ages/age4', 'ages/age5', 'ages/age6'];
 (async () => {
   for (const m of MODULES) {
     try { await import(`./${m}/index.js`); }

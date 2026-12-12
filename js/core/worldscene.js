@@ -58,6 +58,7 @@ export class WorldScene {
   //         dmg, poise, knock, kind:'slash'|'blunt'|'pierce'|'bullet'|'fire'|'explosion'|'laser', hitSet:Set, hitsNeutral, z }
   // returns array of { target, res }
   hit(spec) {
+    for (const s of R.systems) if (s.onHit) try { s.onHit(spec, this); } catch (e) { console.error(e); }
     const out = []; const team = spec.team ?? spec.owner?.team;
     for (const e of this.entities) {
       if (e.dead || e.hp == null || e === spec.owner || e.invuln > 0 || e.untargetable) continue;
@@ -81,7 +82,7 @@ export class WorldScene {
       if (!inside) continue;
       spec.hitSet?.add(e);
       const res = e.takeHit({ ...spec, angle: ang, team }, this);
-      if (res) { out.push({ target: e, res }); bus.emit('hit', { scene: this, target: e, spec, res }); if (res.killed && e.team === 'enemy') { G.state.stats.kills++; bus.emit('enemy:killed', { scene: this, e, spec }); } }
+      if (res) { out.push({ target: e, res }); bus.emit('hit', { scene: this, target: e, spec, res }); if (res.killed && e.team === 'enemy' && !e._killEmitted) { e._killEmitted = true; G.state.stats.kills++; bus.emit('enemy:killed', { scene: this, e, spec }); } }
     }
     return out;
   }

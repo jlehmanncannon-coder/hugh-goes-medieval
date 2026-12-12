@@ -61,6 +61,7 @@ export function advance(m, { skipSay = false } = {}) {
   if (s.step + 1 < m.steps.length) { G.sfx('pickup'); enterStep(m, s.step + 1); }
   else completeMission(m.id);
   updateObjective();
+  if (G.scene?.kind === 'world') R.storyApi.refreshNPCs?.(G.scene);
 }
 export function completeMission(id) {
   const m = R.missions[id], s = mstate(id); if (!m || !s || s.status === 'done') return;
@@ -335,7 +336,7 @@ export function ensureMainQuest() {
   if (activeList().some(m => m.main)) return;
   const f = firstMainOfAge(age); if (f && !mstate(f.id)) { startMission(f.id, { silent: true }); return; }
   // resume: find any main mission of this age that is available (chain broken by a reload)
-  const next = Object.values(R.missions).find(m => m.main && m.age === age && available(m));
+  const next = Object.values(R.missions).filter(m => m.main && m.age === age && available(m)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0))[0];
   if (next) startMission(next.id, { silent: true });
 }
 

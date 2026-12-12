@@ -196,11 +196,11 @@ function bossBar(ctx, scene, W, H, bottomPad, top = false) {
   if (b.title) { ctx.font = "22px 'Luckiest Guy', Nunito"; const nw = ctx.measureText(name.toUpperCase()).width; txt(ctx, b.title, x + 14 + nw, y - 14, 14, '#e8dcff'); }
   bar(ctx, x, y, w, 20, f, '#c02a6a', { trail: st.bossTrail, trailColor: '#ffd0a0', bg: '#2a1a30' });
   // phase pips/marks
-  const th = Array.isArray(b.phaseThresholds) ? b.phaseThresholds : (b.phases > 1 ? Array.from({ length: b.phases - 1 }, (_, i) => 1 - (i + 1) / b.phases) : []);
+  const th = Array.isArray(b.phaseThresholds) ? b.phaseThresholds : Array.isArray(b.phases) ? b.phases : (b.phases > 1 ? Array.from({ length: b.phases - 1 }, (_, i) => 1 - (i + 1) / b.phases) : []);
   for (const t of th) { const px = x + w * t; ctx.fillStyle = INK; ctx.fillRect(px - 1.5, y + 2, 3, 16); }
-  const nPh = b.phases || (th.length ? th.length + 1 : 0);
+  const nPh = typeof b.phases === 'number' ? b.phases : (th.length ? th.length + 1 : 0);
   if (nPh > 1) {
-    const cur = b.phase != null ? b.phase : th.filter(t => f < t).length; // boss.phase is 0-based
+    const cur = b.phase != null ? (Array.isArray(b.phases) ? b.phase - 1 : b.phase) : th.filter(t => f < t).length; // Boss class counts phases from 1
     for (let i = 0; i < nPh; i++) { const px = x + w - (nPh - i) * 18 + 4, py = y - 16; ctx.save(); ctx.translate(px, py); ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.rect(-5, -5, 10, 10); outlined(ctx, i <= cur ? '#ff6aa0' : '#3a2a4a', 2.5); ctx.restore(); }
   }
   if (b.riposteT > 0 || b.staggerT > 0) txt(ctx, b.riposteT > 0 ? 'OPEN FOR A RIPOSTE!' : 'STAGGERED', W / 2, y + 34, 14, '#7dffef', 'center');
